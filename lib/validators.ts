@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+export const USERNAME_REGEX = /^[a-z0-9_]+$/;
+export const MIN_AGE = 13;
+
+/** Whole years elapsed since `birthdate`, as of today. */
+export function ageFromBirthdate(birthdate: Date): number {
+  const today = new Date();
+  let age = today.getFullYear() - birthdate.getFullYear();
+  const monthDelta = today.getMonth() - birthdate.getMonth();
+  if (monthDelta < 0 || (monthDelta === 0 && today.getDate() < birthdate.getDate())) {
+    age -= 1;
+  }
+  return age;
+}
+
+export const signUpSchema = z
+  .object({
+    username: z
+      .string()
+      .min(3, "Username must be at least 3 characters")
+      .max(30, "Username must be at most 30 characters")
+      .regex(
+        USERNAME_REGEX,
+        "Use lowercase letters, numbers and underscores only"
+      ),
+    firstName: z.string().trim().min(1, "First name is required"),
+    middleName: z.string().trim().optional(),
+    lastName: z.string().trim().min(1, "Last name is required"),
+    birthdate: z
+      .string()
+      .min(1, "Birthdate is required")
+      .refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date"),
+    email: z.email("Enter a valid email address"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  })
+  .refine((data) => new Date(data.birthdate) <= new Date(), {
+    message: "Birthdate cannot be in the future",
+    path: ["birthdate"],
+  })
+  .refine((data) => ageFromBirthdate(new Date(data.birthdate)) >= MIN_AGE, {
+    message: `You must be at least ${MIN_AGE} years old`,
+    path: ["birthdate"],
+  });
+
+export type SignUpValues = z.infer<typeof signUpSchema>;
+
+export const signInSchema = z.object({
+  identifier: z.string().trim().min(1, "Enter your username or email"),
+  password: z.string().min(1, "Enter your password"),
+});
+
+export type SignInValues = z.infer<typeof signInSchema>;
