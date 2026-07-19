@@ -6,8 +6,9 @@ import { createAuthClient } from "better-auth/react";
 
 import type { auth } from "@/lib/auth";
 
+// No baseURL: the client only runs in the browser, so it defaults to the
+// current origin — correct in both local dev and production (Vercel).
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_SERVER_URL,
   plugins: [usernameClient(), inferAdditionalFields<typeof auth>()],
 });
 
