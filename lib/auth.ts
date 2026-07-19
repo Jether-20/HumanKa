@@ -5,9 +5,30 @@ import { username } from "better-auth/plugins/username";
 
 import { prisma } from "@/db/prisma";
 
+// Better Auth validates each sign-in/up request's Origin header against these
+// (CSRF protection). Locally that's BETTER_AUTH_URL (http://localhost:3000). On
+// Vercel the browser origin is the deployment/preview/production URL, which
+// Vercel exposes via these system env vars — without them requests are rejected
+// with "Invalid origin".
+const vercelUrls = [
+  process.env.VERCEL_PROJECT_PRODUCTION_URL, // stable production domain
+  process.env.VERCEL_URL, // this deployment's unique URL
+  process.env.VERCEL_BRANCH_URL, // branch/preview alias
+]
+  .filter((host): host is string => Boolean(host))
+  .map((host) => `https://${host}`);
+
+const baseURL = process.env.BETTER_AUTH_URL ?? vercelUrls[0];
+
+const trustedOrigins = [
+  ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+  ...vercelUrls,
+];
+
 export const auth = betterAuth({
   appName: "HumanKa",
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL,
+  trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
