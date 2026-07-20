@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+
+import { Footer } from "@/components/footer";
 import "@/assets/styles/globals.css";
 
 const geistSans = Geist({
@@ -35,7 +37,10 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-svh antialiased">{children}</body>
+      <body className="flex min-h-svh flex-col antialiased">
+        <main className="flex-1">{children}</main>
+        <Footer />
+      </body>
     </html>
   );
 }
