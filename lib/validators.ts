@@ -56,3 +56,40 @@ export const signInSchema = z.object({
 });
 
 export type SignInValues = z.infer<typeof signInSchema>;
+
+/** Roles a User can hold. `role` is server-controlled (see lib/auth.ts). */
+export const userRoleSchema = z.enum(["user", "admin"]);
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+/**
+ * Mirrors the Prisma `User` model (prisma/schema.prisma). Represents a
+ * persisted user record as returned by the Prisma client — dates are `Date`
+ * objects and `String?` columns are `null` when unset. Reuses the sign-up
+ * constants above so field rules stay in one place.
+ */
+export const userSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  email: z.email(),
+  emailVerified: z.boolean(),
+  image: z.url().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  // Normalized, lowercase handle (unique). `displayUsername` keeps original case.
+  username: z
+    .string()
+    .min(3)
+    .max(30)
+    .regex(USERNAME_REGEX)
+    .nullable(),
+  displayUsername: z.string().nullable(),
+  firstName: z.string().trim().min(1),
+  middleName: z.string().trim().nullable(),
+  lastName: z.string().trim().min(1),
+  birthdate: z
+    .date()
+    .refine((value) => value <= new Date(), "Birthdate cannot be in the future"),
+  role: userRoleSchema,
+});
+
+export type User = z.infer<typeof userSchema>;
