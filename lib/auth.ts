@@ -33,6 +33,15 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  advanced: {
+    database: {
+      // Generate a UUID (crypto.randomUUID, server-side) for every model's id
+      // instead of Better Auth's default random string. Required because the
+      // Prisma id columns are native `@db.Uuid` — a non-UUID id would be
+      // rejected by Postgres.
+      generateId: "uuid",
+    },
+  },
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
