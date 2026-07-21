@@ -24,6 +24,9 @@ export const metadata: Metadata = {
   description:
     process.env.NEXT_PUBLIC_APP_DESCRIPTION ??
     "A modern personal task tracker built with Next.js",
+  icons: {
+    icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({
