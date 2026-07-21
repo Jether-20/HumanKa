@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -23,15 +22,11 @@ export default async function RootLayout({
   return (
     <div className="flex min-h-svh flex-col">
       <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
-        <Link href="/" className="inline-flex items-center">
-          <Image
-            src="/headericon.svg"
-            alt="HumanKa"
-            width={48}
-            height={48}
-            priority
-            unoptimized
-          />
+        <Link
+          href="/"
+          className="text-xl font-bold tracking-tight text-teal-600"
+        >
+          HumanKa
         </Link>
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground hidden text-sm sm:inline">
