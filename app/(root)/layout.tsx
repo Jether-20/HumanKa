@@ -27,8 +27,8 @@ export default async function RootLayout({
           <Image
             src="/headericon.svg"
             alt="HumanKa"
-            width={32}
-            height={32}
+            width={48}
+            height={48}
             priority
             unoptimized
           />
