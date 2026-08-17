@@ -9,8 +9,10 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormRequiredMark,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { type SignUpValues } from "@/lib/validators";
 
 /** Fields this step owns. */
@@ -31,9 +33,17 @@ export function CredentialsStep() {
         name="username"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Username</FormLabel>
+            <FormLabel className="gap-1">
+              Username
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
-              <Input autoComplete="username" placeholder="jane_doe" {...field} />
+              <Input
+                autoComplete="username"
+                placeholder="jane_doe"
+                required
+                {...field}
+              />
             </FormControl>
             <FormDescription>
               Lowercase letters, numbers and underscores only.
@@ -48,12 +58,16 @@ export function CredentialsStep() {
         name="email"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Email</FormLabel>
+            <FormLabel className="gap-1">
+              Email
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
               <Input
                 type="email"
                 autoComplete="email"
                 placeholder="jane@example.com"
+                required
                 {...field}
               />
             </FormControl>
@@ -67,9 +81,12 @@ export function CredentialsStep() {
         name="password"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Password</FormLabel>
+            <FormLabel className="gap-1">
+              Password
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
-              <Input type="password" autoComplete="new-password" {...field} />
+              <PasswordInput autoComplete="new-password" required {...field} />
             </FormControl>
             <FormDescription>At least 8 characters.</FormDescription>
             <FormMessage />
@@ -82,9 +99,12 @@ export function CredentialsStep() {
         name="confirmPassword"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Confirm password</FormLabel>
+            <FormLabel className="gap-1">
+              Confirm password
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
-              <Input type="password" autoComplete="new-password" {...field} />
+              <PasswordInput autoComplete="new-password" required {...field} />
             </FormControl>
             <FormMessage />
           </FormItem>

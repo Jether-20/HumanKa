@@ -9,6 +9,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormRequiredMark,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { MIN_AGE, type SignUpValues } from "@/lib/validators";
@@ -31,9 +32,12 @@ export function IdentityStep() {
         name="firstName"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>First name</FormLabel>
+            <FormLabel className="gap-1">
+              First name
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
-              <Input autoComplete="given-name" {...field} />
+              <Input autoComplete="given-name" required {...field} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -64,9 +68,12 @@ export function IdentityStep() {
         name="lastName"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Last name</FormLabel>
+            <FormLabel className="gap-1">
+              Last name
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
-              <Input autoComplete="family-name" {...field} />
+              <Input autoComplete="family-name" required {...field} />
             </FormControl>
             <FormMessage />
           </FormItem>
@@ -78,12 +85,16 @@ export function IdentityStep() {
         name="birthdate"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Date of birth</FormLabel>
+            <FormLabel className="gap-1">
+              Date of birth
+              <FormRequiredMark />
+            </FormLabel>
             <FormControl>
               {/* Narrower than the name fields: the width hints at the input. */}
               <Input
                 type="date"
                 autoComplete="bday"
+                required
                 className="max-w-[13rem]"
                 {...field}
               />
