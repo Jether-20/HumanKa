@@ -33,7 +33,7 @@ export function IdentityStep() {
         render={({ field }) => (
           <FormItem>
             <FormLabel className="gap-1">
-              First name
+              First Name
               <FormRequiredMark />
             </FormLabel>
             <FormControl>
@@ -50,7 +50,7 @@ export function IdentityStep() {
         render={({ field }) => (
           <FormItem>
             <FormLabel className="gap-1.5">
-              Middle name
+              Middle Name
               <span className="text-muted-foreground text-xs font-normal">
                 Optional
               </span>
@@ -69,7 +69,7 @@ export function IdentityStep() {
         render={({ field }) => (
           <FormItem>
             <FormLabel className="gap-1">
-              Last name
+              Last Name
               <FormRequiredMark />
             </FormLabel>
             <FormControl>
@@ -86,7 +86,7 @@ export function IdentityStep() {
         render={({ field }) => (
           <FormItem>
             <FormLabel className="gap-1">
-              Date of birth
+              Date of Birth
               <FormRequiredMark />
             </FormLabel>
             <FormControl>

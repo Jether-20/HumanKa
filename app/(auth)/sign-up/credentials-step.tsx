@@ -100,7 +100,7 @@ export function CredentialsStep() {
         render={({ field }) => (
           <FormItem>
             <FormLabel className="gap-1">
-              Confirm password
+              Confirm Password
               <FormRequiredMark />
             </FormLabel>
             <FormControl>
