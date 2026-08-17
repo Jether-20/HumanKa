@@ -14,6 +14,28 @@ export function ageFromBirthdate(birthdate: Date): number {
   return age;
 }
 
+/**
+ * Every birthdate rule lives on the field itself (rather than in an object-level
+ * `.refine`) so the sign-up wizard can validate the date of birth on its own
+ * step, before the credential fields exist. Each rule waves through unparseable
+ * input so a blank or malformed date reports one message, not three.
+ */
+const birthdateField = z
+  .string()
+  .min(1, "Date of birth is required")
+  .refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date")
+  .refine(
+    (value) =>
+      Number.isNaN(Date.parse(value)) || new Date(value) <= new Date(),
+    "Date of birth cannot be in the future"
+  )
+  .refine(
+    (value) =>
+      Number.isNaN(Date.parse(value)) ||
+      ageFromBirthdate(new Date(value)) >= MIN_AGE,
+    `You must be at least ${MIN_AGE} years old`
+  );
+
 export const signUpSchema = z
   .object({
     username: z
@@ -27,10 +49,7 @@ export const signUpSchema = z
     firstName: z.string().trim().min(1, "First name is required"),
     middleName: z.string().trim().optional(),
     lastName: z.string().trim().min(1, "Last name is required"),
-    birthdate: z
-      .string()
-      .min(1, "Birthdate is required")
-      .refine((value) => !Number.isNaN(Date.parse(value)), "Enter a valid date"),
+    birthdate: birthdateField,
     email: z.email("Enter a valid email address"),
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
@@ -38,14 +57,6 @@ export const signUpSchema = z
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
     path: ["confirmPassword"],
-  })
-  .refine((data) => new Date(data.birthdate) <= new Date(), {
-    message: "Birthdate cannot be in the future",
-    path: ["birthdate"],
-  })
-  .refine((data) => ageFromBirthdate(new Date(data.birthdate)) >= MIN_AGE, {
-    message: `You must be at least ${MIN_AGE} years old`,
-    path: ["birthdate"],
   });
 
 export type SignUpValues = z.infer<typeof signUpSchema>;

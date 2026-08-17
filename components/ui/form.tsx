@@ -7,6 +7,7 @@ import {
   FormProvider,
   useFormContext,
   useFormState,
+  useWatch,
   type ControllerProps,
   type FieldPath,
   type FieldValues,
@@ -101,6 +102,36 @@ function FormLabel({
   );
 }
 
+/**
+ * The `*` that marks a field as required. Reads its own field from context, so
+ * it only needs to be dropped inside the matching <FormLabel>. Red while the
+ * field is empty, muted once it holds a value. Hidden from assistive tech —
+ * the input's own `required` attribute is what announces the requirement.
+ */
+function FormRequiredMark({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
+  const { name } = useFormField();
+  const value = useWatch({ name });
+  const filled = typeof value === "string" ? value.trim() !== "" : value != null;
+
+  return (
+    <span
+      data-slot="form-required-mark"
+      data-filled={filled}
+      aria-hidden="true"
+      className={cn(
+        "text-destructive data-[filled=true]:text-muted-foreground leading-none",
+        className
+      )}
+      {...props}
+    >
+      *
+    </span>
+  );
+}
+
 function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
   const { error, formItemId, formDescriptionId, formMessageId } =
     useFormField();
@@ -162,4 +193,5 @@ export {
   FormDescription,
   FormMessage,
   FormField,
+  FormRequiredMark,
 };

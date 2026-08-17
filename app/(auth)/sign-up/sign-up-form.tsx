@@ -1,28 +1,47 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, ChevronLeft, Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Form } from "@/components/ui/form";
 import { authClient } from "@/lib/auth-client";
-import { safeRedirectPath } from "@/lib/utils";
+import { cn, safeRedirectPath } from "@/lib/utils";
 import { signUpSchema, type SignUpValues } from "@/lib/validators";
+
+import { CredentialsStep } from "./credentials-step";
+import { IDENTITY_FIELDS, IdentityStep } from "./identity-step";
+
+type Step = 1 | 2;
+
+const TOTAL_STEPS = 2;
+
+const COPY: Record<Step, { title: string; description: string }> = {
+  1: {
+    title: "Create your account",
+    description: "Start tracking your tasks and goals with HumanKa",
+  },
+  2: {
+    title: "Choose your sign-in details",
+    description: "You'll use these every time you come back",
+  },
+};
 
 export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
+  const [step, setStep] = useState<Step>(1);
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useForm<SignUpValues>({
@@ -39,7 +58,14 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
     },
   });
 
-  async function onSubmit(values: SignUpValues) {
+  const { setFocus } = form;
+
+  // Land the caret on the first field of the step the user just moved to.
+  useEffect(() => {
+    setFocus(step === 1 ? "firstName" : "username");
+  }, [step, setFocus]);
+
+  async function createAccount(values: SignUpValues) {
     setFormError(null);
 
     const name = [values.firstName, values.middleName, values.lastName]
@@ -75,164 +101,111 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
     }
   }
 
+  const submitAccount = form.handleSubmit(createAccount, (errors) => {
+    // A step-one field can only fail here if it was edited and then left
+    // invalid; send the user back so the message is visible.
+    if (IDENTITY_FIELDS.some((field) => errors[field])) {
+      setStep(1);
+    }
+  });
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (step === 2) {
+      return submitAccount(event);
+    }
+
+    event.preventDefault();
+    const valid = await form.trigger([...IDENTITY_FIELDS], {
+      shouldFocus: true,
+    });
+    if (valid) {
+      setFormError(null);
+      setStep(2);
+    }
+  }
+
   return (
-    <Form {...form}>
-      <form
-        onSubmit={form.handleSubmit(onSubmit)}
-        className="grid gap-4"
-        noValidate
-      >
-        <FormField
-          control={form.control}
-          name="username"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Username</FormLabel>
-              <FormControl>
-                <Input autoComplete="username" placeholder="jane_doe" {...field} />
-              </FormControl>
-              <FormDescription>
-                Lowercase letters, numbers and underscores only.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <FormField
-            control={form.control}
-            name="firstName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>First name</FormLabel>
-                <FormControl>
-                  <Input autoComplete="given-name" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="middleName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>
-                  Middle name{" "}
-                  <span className="text-muted-foreground font-normal">
-                    (optional)
-                  </span>
-                </FormLabel>
-                <FormControl>
-                  <Input autoComplete="additional-name" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="lastName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Last name</FormLabel>
-                <FormControl>
-                  <Input autoComplete="family-name" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+    <Card>
+      <CardHeader className="text-center">
+        <div className="flex items-center justify-center gap-2">
+          <span className="flex gap-1" aria-hidden="true">
+            {Array.from({ length: TOTAL_STEPS }, (_, index) => (
+              <span
+                key={index}
+                className={cn(
+                  "h-1 w-6 rounded-full transition-colors",
+                  index < step ? "bg-primary" : "bg-muted"
+                )}
+              />
+            ))}
+          </span>
+          <span className="text-muted-foreground text-xs font-medium">
+            Step {step} of {TOTAL_STEPS}
+          </span>
         </div>
+        <CardTitle className="mt-1 text-2xl">{COPY[step].title}</CardTitle>
+        <CardDescription>{COPY[step].description}</CardDescription>
+      </CardHeader>
 
-        <FormField
-          control={form.control}
-          name="birthdate"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Date of birth</FormLabel>
-              <FormControl>
-                <Input type="date" autoComplete="bday" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+      <CardContent>
+        <Form {...form}>
+          <form onSubmit={onSubmit} className="grid gap-6" noValidate>
+            {step === 1 ? <IdentityStep /> : <CredentialsStep />}
 
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Email</FormLabel>
-              <FormControl>
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  placeholder="jane@example.com"
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+            {formError ? (
+              <p className="text-destructive text-sm" role="alert">
+                {formError}
+              </p>
+            ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField
-            control={form.control}
-            name="password"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Password</FormLabel>
-                <FormControl>
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="confirmPassword"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Confirm password</FormLabel>
-                <FormControl>
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={form.formState.isSubmitting}
+            >
+              {form.formState.isSubmitting ? (
+                <Loader2 className="animate-spin" />
+              ) : null}
+              {step === 1 ? (
+                <>
+                  Continue
+                  <ArrowRight />
+                </>
+              ) : (
+                "Create account"
+              )}
+            </Button>
+          </form>
+        </Form>
+      </CardContent>
 
-        {formError ? (
-          <p className="text-destructive text-sm" role="alert">
-            {formError}
+      <CardFooter className="justify-center">
+        {step === 1 ? (
+          <p className="text-muted-foreground text-sm">
+            Already have an account?{" "}
+            <Link
+              href="/sign-in"
+              className="text-foreground font-medium underline underline-offset-4"
+            >
+              Sign in
+            </Link>
           </p>
-        ) : null}
-
-        <Button
-          type="submit"
-          className="w-full"
-          disabled={form.formState.isSubmitting}
-        >
-          {form.formState.isSubmitting ? (
-            <Loader2 className="animate-spin" />
-          ) : null}
-          Create account
-        </Button>
-      </form>
-    </Form>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => {
+              setFormError(null);
+              setStep(1);
+            }}
+          >
+            <ChevronLeft />
+            Back to your details
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   );
 }
