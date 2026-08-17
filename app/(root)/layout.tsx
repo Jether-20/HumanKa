@@ -20,7 +20,7 @@ export default async function RootLayout({
   const displayName = session.user.name || session.user.email;
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
         <Link
           href="/"

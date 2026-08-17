@@ -41,7 +41,12 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="flex min-h-svh flex-col antialiased">
-        <main className="flex-1">{children}</main>
+        {/* The only full-viewport box in the tree. Route-group layouts fill the
+            space this leaves above the footer with `flex-1` — a second
+            `min-h-svh` further down makes the page overflow by exactly the
+            footer's height, which reads as a phantom scroll. Each route group
+            renders its own <main>, so this wrapper stays a plain div. */}
+        <div className="flex flex-1 flex-col">{children}</div>
         <Footer />
       </body>
     </html>
