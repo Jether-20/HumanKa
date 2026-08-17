@@ -40,7 +40,7 @@ export function CredentialsStep() {
             <FormControl>
               <Input
                 autoComplete="username"
-                placeholder="jane_doe"
+                placeholder="chez_code"
                 required
                 {...field}
               />
@@ -66,7 +66,7 @@ export function CredentialsStep() {
               <Input
                 type="email"
                 autoComplete="email"
-                placeholder="jane@example.com"
+                placeholder="korasel@example.com"
                 required
                 {...field}
               />
