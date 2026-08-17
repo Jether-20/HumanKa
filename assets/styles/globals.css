@@ -76,6 +76,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    /* Chromium on Windows rubber-bands the whole page past the end of the
+       scroll range, so the header and footer visibly spring. Scrolling itself
+       is untouched — long pages still scroll, they just stop at the end. */
+    @apply overscroll-y-none;
+  }
   body {
     @apply bg-background text-foreground;
   }
