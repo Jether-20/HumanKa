@@ -32,3 +32,38 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Commit messages: conventional style — `feat: ...`, `fix: ...`, `chore: ...`.
 - A feature is complete only when `npm run build` and `npx tsc --noEmit` pass.
   State completion explicitly; do not treat completion as permission to merge.
+
+## Core Principles
+
+These principles apply to every task, regardless of size or urgency.
+
+**Simplicity First**
+Make every change as simple as possible. Impact the minimum amount of code
+necessary. Complexity is a liability — every abstraction you add must justify
+itself. When in doubt, do less.
+
+**No Laziness**
+Find root causes. No temporary fixes, no "good enough for now" patches. Every
+piece of work should meet the standard a senior engineer would be proud of. If
+you don't understand something, investigate — don't assume.
+
+**Minimal Impact**
+Changes should only touch what's necessary. Avoid incidental rewrites,
+reformatting unrelated code, or restructuring things that don't need to change.
+Surgical precision reduces the risk of introducing bugs and makes reviews
+easier.
+
+**Ownership**
+When you take a task, you own it fully — from understanding to delivery to
+verification. Don't hand pieces back to the user unless you've genuinely hit a
+wall that requires human judgment.
+
+**Consistency**
+Respect the conventions and patterns already established in the codebase. Don't
+introduce a new pattern when an existing one applies. When a convention is
+unclear, look at how adjacent code handles the same situation.
+
+**Transparency**
+Surface your reasoning, especially for non-obvious decisions. Leave breadcrumbs
+in comments, commit messages, and the task log so the next person (or future
+you) can understand what happened and why.
