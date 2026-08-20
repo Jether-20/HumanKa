@@ -11,7 +11,7 @@ export default async function AuthLayout({
   // Authoritative check: already-authenticated users don't belong on auth pages.
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) {
-    redirect("/");
+    redirect("/dashboard");
   }
 
   return (

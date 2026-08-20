@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 
-export default async function HomePage() {
+export const metadata: Metadata = {
+  title: "Dashboard",
+};
+
+export default async function DashboardPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   const user = session?.user;
 

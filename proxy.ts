@@ -2,14 +2,15 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const AUTH_PAGES = new Set(["/sign-in", "/sign-up"]);
+// Reachable without a session. Each of these renders its own layout, and those
+// layouts do the authoritative session check: the landing page and the auth
+// pages both send an already-signed-in visitor on to the app.
+const PUBLIC_PAGES = new Set(["/", "/sign-in", "/sign-up"]);
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  // Auth pages stay reachable; the (auth) layout redirects already
-  // authenticated users away using an authoritative session check.
-  if (AUTH_PAGES.has(pathname)) {
+  if (PUBLIC_PAGES.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -27,6 +28,6 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Run on everything except the auth API, Next internals and static assets.
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

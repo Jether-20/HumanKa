@@ -23,7 +23,7 @@ export default async function RootLayout({
     <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
         <Link
-          href="/"
+          href="/dashboard"
           className="text-brand text-xl font-bold tracking-tight"
         >
           HumanKa
