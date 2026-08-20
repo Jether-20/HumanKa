@@ -49,6 +49,16 @@
   --chart-1: #5ae0cb; /* a teal-300/400 blend */
 }
 
+/* The landing-page log rows fade in one after another so the hero reads as a
+   log accumulating rather than a static screenshot. Applied through the
+   `motion-safe:` variant, so a reduced-motion visitor gets the finished list
+   with no movement at all. */
+@keyframes log-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -71,6 +81,7 @@
   --color-brand: var(--brand);
   --color-delta: var(--delta);
   --color-chart-1: var(--chart-1);
+  --animate-log-in: log-in 0.6s ease-out both;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
