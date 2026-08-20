@@ -29,6 +29,8 @@ model User {
   role            String    @default("user")
   sessions        Session[]
   accounts        Account[]
+  tasks           Task[]
+  taskEvents      TaskEvent[]
 
   @@unique([email])
   @@unique([username])
@@ -81,4 +83,62 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+/// A card on the board. Rows are never hard-deleted: `archivedAt` takes a task
+/// off the board while leaving it, and everything it points at, in the log.
+model Task {
+  id              String      @id @default(uuid()) @db.Uuid
+  userId          String      @db.Uuid
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  notes           String?
+  status          TaskStatus  @default(TODO)
+  /// Sort order within a column. Gaps are fine; only the relative order is read.
+  position        Int
+  dueDate         DateTime?   @db.Date
+  estimateMinutes Int?
+  archivedAt      DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  events          TaskEvent[]
+
+  @@index([userId, status, position])
+  @@map("task")
+}
+
+/// The append-only history. Nothing in the application ever updates or deletes
+/// a row here — every state change is a new row, and the board is a projection
+/// of the task table that this log explains.
+model TaskEvent {
+  id        String        @id @default(uuid()) @db.Uuid
+  taskId    String        @db.Uuid
+  task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Denormalised from the task so a whole-account history reads without a join.
+  userId    String        @db.Uuid
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      TaskEventType
+  /// Shape depends on `type`; see taskEventPayloadSchema in lib/validators.ts.
+  payload   Json?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([taskId, createdAt])
+  @@map("task_event")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskEventType {
+  CREATED
+  MOVED
+  RENAMED
+  NOTES_CHANGED
+  DUE_DATE_CHANGED
+  ESTIMATE_CHANGED
+  ARCHIVED
 }

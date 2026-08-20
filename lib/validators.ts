@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+import type { TaskEventType } from "@/generated/prisma/enums";
+import { TaskStatus } from "@/generated/prisma/enums";
+import {
+  TASK_ESTIMATE_MAX_MINUTES,
+  TASK_NOTES_MAX,
+  TASK_TITLE_MAX,
+} from "@/lib/constants/tasks";
+
 export const USERNAME_REGEX = /^[a-z0-9_]+$/;
 export const MIN_AGE = 13;
 
@@ -104,3 +112,109 @@ export const userSchema = z.object({
 });
 
 export type User = z.infer<typeof userSchema>;
+
+/* -------------------------------------------------------------------------- */
+/*                                 Task board                                  */
+/* -------------------------------------------------------------------------- */
+
+export const taskStatusSchema = z.enum(TaskStatus);
+export const taskIdSchema = z.uuid("Unknown task");
+
+/**
+ * Form fields arrive as strings, so each optional field collapses an empty
+ * string to `null` before it is checked. Keeping that in the schema means the
+ * server actions never hand-parse a `FormData` value.
+ */
+const optionalTrimmed = z
+  .string()
+  .trim()
+  .transform((value) => (value.length > 0 ? value : null));
+
+/**
+ * `Task.dueDate` is a Postgres `DATE`, so the day must not be allowed to shift
+ * with the server's timezone. Anchoring the parsed value at UTC midnight keeps
+ * "Aug 20" as Aug 20 wherever this runs.
+ */
+const optionalDueDateField = optionalTrimmed
+  .refine(
+    (value) => value === null || !Number.isNaN(Date.parse(value)),
+    "Enter a valid date"
+  )
+  .transform((value) =>
+    value === null ? null : new Date(`${value.slice(0, 10)}T00:00:00.000Z`)
+  );
+
+const optionalEstimateField = optionalTrimmed
+  .refine(
+    (value) => value === null || /^\d+$/.test(value),
+    "Enter a whole number of minutes"
+  )
+  .transform((value) => (value === null ? null : Number(value)))
+  .refine(
+    (value) =>
+      value === null || (value >= 1 && value <= TASK_ESTIMATE_MAX_MINUTES),
+    `Estimate must be between 1 and ${TASK_ESTIMATE_MAX_MINUTES} minutes`
+  );
+
+/** The editable surface of a task — shared by create and update. */
+export const taskInputSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title is required")
+    .max(TASK_TITLE_MAX, `Title must be at most ${TASK_TITLE_MAX} characters`),
+  notes: optionalTrimmed.refine(
+    (value) => value === null || value.length <= TASK_NOTES_MAX,
+    `Notes must be at most ${TASK_NOTES_MAX} characters`
+  ),
+  dueDate: optionalDueDateField,
+  estimateMinutes: optionalEstimateField,
+});
+
+export type TaskInput = z.infer<typeof taskInputSchema>;
+
+export const createTaskSchema = taskInputSchema;
+export const updateTaskSchema = taskInputSchema.extend({ id: taskIdSchema });
+export const moveTaskSchema = z.object({
+  id: taskIdSchema,
+  status: taskStatusSchema,
+});
+export const archiveTaskSchema = z.object({ id: taskIdSchema });
+
+/**
+ * The payload shape for each event type. `TaskEvent.payload` is a JSON column,
+ * so this is the only thing standing between the log and untyped soup — writes
+ * go through `TaskEventInput` below, which pairs each type with its own payload.
+ *
+ * Note what NOTES_CHANGED does not store: the note text. The log records that
+ * the notes changed and by how much, while the current text stays on the task.
+ * Copying note bodies into an append-only table would mean a user could never
+ * actually erase something they wrote.
+ */
+export const taskEventPayloadSchemas = {
+  CREATED: z.object({ title: z.string(), status: taskStatusSchema }),
+  MOVED: z.object({ from: taskStatusSchema, to: taskStatusSchema }),
+  RENAMED: z.object({ from: z.string(), to: z.string() }),
+  NOTES_CHANGED: z.object({ fromLength: z.number(), toLength: z.number() }),
+  DUE_DATE_CHANGED: z.object({
+    from: z.string().nullable(),
+    to: z.string().nullable(),
+  }),
+  ESTIMATE_CHANGED: z.object({
+    from: z.number().nullable(),
+    to: z.number().nullable(),
+  }),
+  ARCHIVED: z.object({ status: taskStatusSchema }),
+} as const;
+
+/**
+ * A type paired with the payload that type requires. Writing an event with a
+ * payload belonging to a different type is a compile error rather than a row
+ * nobody can read back.
+ */
+export type TaskEventInput = {
+  [K in TaskEventType]: {
+    type: K;
+    payload: z.infer<(typeof taskEventPayloadSchemas)[K]>;
+  };
+}[TaskEventType];

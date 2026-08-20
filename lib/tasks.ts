@@ -1,0 +1,68 @@
+import { prisma } from "@/db/prisma";
+import { TaskStatus } from "@/generated/prisma/enums";
+import type { TaskModel } from "@/generated/prisma/models";
+
+export type BoardTask = TaskModel;
+export type Board = Record<TaskStatus, BoardTask[]>;
+
+/**
+ * Every task still on the board, grouped by column. Archived tasks are filtered
+ * out here rather than deleted — they stay in the table, and their events stay
+ * in the log.
+ */
+export async function getBoard(userId: string): Promise<Board> {
+  const tasks = await prisma.task.findMany({
+    where: { userId, archivedAt: null },
+    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+  });
+
+  const board: Board = {
+    [TaskStatus.TODO]: [],
+    [TaskStatus.IN_PROGRESS]: [],
+    [TaskStatus.COMPLETED]: [],
+  };
+
+  for (const task of tasks) {
+    board[task.status].push(task);
+  }
+
+  return board;
+}
+
+/**
+ * `dueDate` is a Postgres `DATE`, which Prisma hands back as midnight UTC.
+ * Formatting it in the server's local zone would show the previous day for
+ * anywhere behind UTC, so both helpers below pin the zone to UTC.
+ */
+export function formatDueDate(date: Date): string {
+  return date.toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** `YYYY-MM-DD`, the value an `<input type="date">` expects. */
+export function dueDateInputValue(date: Date | null): string {
+  return date ? date.toISOString().slice(0, 10) : "";
+}
+
+/** 150 -> "2h 30m", 120 -> "2h", 45 -> "45m". */
+export function formatEstimate(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+
+  if (hours === 0) return `${remainder}m`;
+  if (remainder === 0) return `${hours}h`;
+  return `${hours}h ${remainder}m`;
+}
+
+/** Whole days from today (UTC) to `date`. Negative once the date has passed. */
+export function daysUntilDue(date: Date, now = new Date()): number {
+  const startOfToday = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate()
+  );
+  return Math.round((date.getTime() - startOfToday) / 86_400_000);
+}
