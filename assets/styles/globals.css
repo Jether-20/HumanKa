@@ -1,48 +1,52 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+/* HumanKa is dark-only. The palette below was pixel-sampled from the previous
+   build, so the values stay as the exact hex that was measured — converting to
+   oklch would round-trip a few thousandths off the sampled colour for no gain.
+   Anything the sample did not cover (destructive) keeps its shadcn oklch value,
+   which is also why the two notations sit side by side.
 
+   There is no light theme and no theme toggle, so `:root` carries the only
+   palette. The `.dark` class block and its `@custom-variant` were removed with
+   it — nothing ever set that class, and a second palette no code can reach is
+   just a trap for the next person editing colours. */
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-}
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #0b1413; /* hue-tinted to match the accent */
+  --foreground: #e8f1ef; /* green-tinted white */
+
+  /* The card sits 1.02:1 against the page — deliberately almost invisible.
+     `--border` carries all of the surface separation, so a card without a
+     visible border reads as no card at all. */
+  --card: #0a1716;
+  --card-foreground: #e8f1ef;
+  --popover: #0a1716;
+  --popover-foreground: #e8f1ef;
+  --border: #1b2b27;
+  --input: #1b2b27;
+
+  --primary: #5eead4; /* teal-300, the pill fill */
+  --primary-foreground: #0b1413;
+
+  /* `--secondary`, `--muted` and `--accent` are shadcn's raised/hover surfaces,
+     not brand slots — filling them with the bright teal would turn every ghost
+     hover into a glaring block. They reuse the border tone instead; the brand
+     teals live in the three role tokens below. */
+  --secondary: #1b2b27;
+  --secondary-foreground: #e8f1ef;
+  --muted: #1b2b27;
+  --muted-foreground: #8aa39e;
+  --accent: #1b2b27;
+  --accent-foreground: #e8f1ef;
+
+  --ring: #2dd4bf; /* teal-400 */
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+
+  /* Palette roles with no shadcn equivalent. */
+  --brand: #0d9488; /* teal-600, the mark */
+  --delta: #2dd4bf; /* teal-400, deltas and status dots */
+  --chart-1: #5ae0cb; /* a teal-300/400 blend */
 }
 
 @theme inline {
@@ -64,6 +68,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-delta: var(--delta);
+  --color-chart-1: var(--chart-1);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -77,6 +84,11 @@
     @apply border-border outline-ring/50;
   }
   html {
+    /* Dark-only app, so tell the browser: native scrollbars, form controls and
+       Chrome's autofill background all follow suit instead of rendering light
+       against the page. */
+    color-scheme: dark;
+
     /* Chromium on Windows rubber-bands the whole page past the end of the
        scroll range, so the header and footer visibly spring. Scrolling itself
        is untouched — long pages still scroll, they just stop at the end. */

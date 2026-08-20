@@ -24,7 +24,7 @@ export default async function RootLayout({
       <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
         <Link
           href="/"
-          className="text-xl font-bold tracking-tight text-teal-600"
+          className="text-brand text-xl font-bold tracking-tight"
         >
           HumanKa
         </Link>
