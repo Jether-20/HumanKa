@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { MainNav } from "@/components/main-nav";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { TimeZoneSync } from "@/components/time-zone-sync";
 import { getSession } from "@/lib/session";
 
 export default async function AppShell({
@@ -44,6 +45,7 @@ export default async function AppShell({
         </div>
       </header>
       <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>
+      {session.user.timeZone ? null : <TimeZoneSync />}
     </div>
   );
 }
