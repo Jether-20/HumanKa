@@ -32,7 +32,7 @@ export default async function MarketingLayout({
               <Link href="/sign-in">Sign in</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/sign-up">Start tracking</Link>
+              <Link href="/sign-up">Start planning</Link>
             </Button>
           </div>
         </div>

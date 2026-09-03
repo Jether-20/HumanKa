@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
 
-import { BuiltWith } from "@/components/marketing/built-with";
-import { Calibration } from "@/components/marketing/calibration";
 import { ClosingCta } from "@/components/marketing/closing-cta";
-import { Faq } from "@/components/marketing/faq";
 import { Features } from "@/components/marketing/features";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { Insights } from "@/components/marketing/insights";
-import { Limits } from "@/components/marketing/limits";
 import { Problem } from "@/components/marketing/problem";
 
-const title = "HumanKa — Task tracking that remembers how you worked";
+const title = "HumanKa — Turn your goals into a plan";
 const description =
-  "A kanban board with an append-only history. Track tasks and goals, then see start latency, workload, and estimate drift measured against your own baseline.";
+  "Bring your goals, tasks, and plans into one clear system so you always know what matters and what to do next.";
 
 export const metadata: Metadata = {
   // `absolute` opts out of the root layout's `%s | HumanKa` template, which
@@ -22,8 +18,7 @@ export const metadata: Metadata = {
   description,
   openGraph: {
     title,
-    description:
-      "Most task apps overwrite your history. This one keeps it, then shows you the patterns.",
+    description,
     type: "website",
   },
 };
@@ -34,12 +29,8 @@ export default function LandingPage() {
       <Hero />
       <Problem />
       <Features />
-      <Insights />
       <HowItWorks />
-      <Limits />
-      <Calibration />
-      <BuiltWith />
-      <Faq />
+      <Insights />
       <ClosingCta />
     </>
   );

@@ -1,54 +1,42 @@
+import { Check, Clock3 } from "lucide-react";
+
 import { Eyebrow, Section, SectionHeading } from "@/components/marketing/section";
 
-const STEPS = [
-  {
-    title: "Use the board normally.",
-    body: "Create tasks, set due dates, move cards. No extra logging, no timers to remember to start.",
-  },
-  {
-    title: "The log accumulates.",
-    body: "Each action is recorded as an immutable event. The board you see is a projection of that log.",
-  },
-  {
-    title: "Patterns appear.",
-    body: "Once there is enough history, the dashboard reports what changed relative to your own baseline.",
-  },
+const TASKS = [
+  { time: "9:00 AM", title: "Write portfolio case study", tag: "Portfolio" },
+  { time: "1:30 PM", title: "Review homepage layout", tag: "Portfolio" },
+  { time: "4:00 PM", title: "Book dentist appointment", tag: "Personal" },
 ];
 
 export function HowItWorks() {
   return (
-    <Section id="how-it-works" className="border-t">
-      <Eyebrow>How it works</Eyebrow>
-      <SectionHeading>Three steps, two of which you do not do.</SectionHeading>
-
-      {/* A vertical rule with dot markers: the same log the product keeps, read
-          top to bottom. The rule is drawn on the list so it stops at the last
-          item rather than running past it. */}
-      <ol className="border-border mt-14 max-w-3xl space-y-10 border-l pl-8 sm:pl-10">
-        {STEPS.map((step, index) => (
-          <li key={step.title} className="relative">
-            <span
-              aria-hidden
-              className="bg-delta ring-background absolute top-2 -left-[calc(2rem+4.5px)] size-2.5 rounded-full ring-4 sm:-left-[calc(2.5rem+4.5px)]"
-            />
-            <p className="text-muted-foreground font-mono text-xs tracking-widest">
-              {String(index + 1).padStart(2, "0")}
-            </p>
-            <h3 className="mt-2 text-xl font-semibold tracking-tight">
-              {step.title}
-            </h3>
-            <p className="text-muted-foreground mt-2 leading-relaxed">
-              {step.body}
-            </p>
-          </li>
-        ))}
-      </ol>
-
-      <p className="bg-card text-muted-foreground mt-12 max-w-3xl rounded-xl border p-6 leading-relaxed">
-        The first two weeks look like an ordinary kanban board. The insights need
-        a baseline before they mean anything, and HumanKa will say so rather than
-        showing you noise.
-      </p>
+    <Section className="border-t">
+      <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
+        <div className="order-2 rounded-2xl border bg-card p-5 lg:order-1">
+          <div className="flex items-center justify-between border-b pb-4">
+            <div><p className="text-muted-foreground text-xs tracking-widest uppercase">Today</p><p className="mt-1 text-xl font-semibold">Thursday, September 10</p></div>
+            <span className="bg-delta/10 text-delta rounded-full px-3 py-1 text-xs">3 planned</span>
+          </div>
+          <div className="mt-3 space-y-2">
+            {TASKS.map((task, index) => (
+              <div key={task.title} className="flex gap-3 rounded-xl border bg-background p-4">
+                <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border ${index === 0 ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground"}`}>
+                  {index === 0 ? <Check className="size-3" /> : null}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={index === 0 ? "text-muted-foreground line-through" : "font-medium"}>{task.title}</p>
+                  <div className="text-muted-foreground mt-2 flex items-center gap-3 text-xs"><span className="flex items-center gap-1"><Clock3 className="size-3" />{task.time}</span><span>{task.tag}</span></div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="order-1 lg:order-2">
+          <Eyebrow>Today</Eyebrow>
+          <SectionHeading>See what needs your attention today.</SectionHeading>
+          <p className="text-muted-foreground mt-6 text-lg leading-relaxed">Start each day with a focused list drawn from your plans—not another overwhelming backlog. Finish one thing, then move to the next.</p>
+        </div>
+      </div>
     </Section>
   );
 }
