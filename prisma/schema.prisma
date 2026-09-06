@@ -94,6 +94,7 @@ model Task {
   title           String
   notes           String?
   status          TaskStatus  @default(TODO)
+  priority        TaskPriority @default(MEDIUM)
   /// Sort order within a column. Gaps are fine; only the relative order is read.
   position        Int
   dueDate         DateTime?   @db.Date
@@ -133,6 +134,12 @@ enum TaskStatus {
   COMPLETED
 }
 
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 enum TaskEventType {
   CREATED
   MOVED
@@ -140,5 +147,6 @@ enum TaskEventType {
   NOTES_CHANGED
   DUE_DATE_CHANGED
   ESTIMATE_CHANGED
+  PRIORITY_CHANGED
   ARCHIVED
 }

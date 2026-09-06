@@ -13,7 +13,11 @@ export type Board = Record<TaskStatus, BoardTask[]>;
 export async function getBoard(userId: string): Promise<Board> {
   const tasks = await prisma.task.findMany({
     where: { userId, archivedAt: null },
-    orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+    orderBy: [
+      { priority: "desc" },
+      { position: "asc" },
+      { createdAt: "asc" },
+    ],
   });
 
   const board: Board = {

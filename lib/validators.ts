@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { TaskEventType } from "@/generated/prisma/enums";
-import { TaskStatus } from "@/generated/prisma/enums";
+import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 import {
   TASK_ESTIMATE_MAX_MINUTES,
   TASK_NOTES_MAX,
@@ -118,6 +118,7 @@ export type User = z.infer<typeof userSchema>;
 /* -------------------------------------------------------------------------- */
 
 export const taskStatusSchema = z.enum(TaskStatus);
+export const taskPrioritySchema = z.enum(TaskPriority);
 export const taskIdSchema = z.uuid("Unknown task");
 
 /**
@@ -169,6 +170,7 @@ export const taskInputSchema = z.object({
   ),
   dueDate: optionalDueDateField,
   estimateMinutes: optionalEstimateField,
+  priority: taskPrioritySchema,
 });
 
 export type TaskInput = z.infer<typeof taskInputSchema>;
@@ -192,7 +194,11 @@ export const archiveTaskSchema = z.object({ id: taskIdSchema });
  * actually erase something they wrote.
  */
 export const taskEventPayloadSchemas = {
-  CREATED: z.object({ title: z.string(), status: taskStatusSchema }),
+  CREATED: z.object({
+    title: z.string(),
+    status: taskStatusSchema,
+    priority: taskPrioritySchema,
+  }),
   MOVED: z.object({ from: taskStatusSchema, to: taskStatusSchema }),
   RENAMED: z.object({ from: z.string(), to: z.string() }),
   NOTES_CHANGED: z.object({ fromLength: z.number(), toLength: z.number() }),
@@ -203,6 +209,10 @@ export const taskEventPayloadSchemas = {
   ESTIMATE_CHANGED: z.object({
     from: z.number().nullable(),
     to: z.number().nullable(),
+  }),
+  PRIORITY_CHANGED: z.object({
+    from: taskPrioritySchema,
+    to: taskPrioritySchema,
   }),
   ARCHIVED: z.object({ status: taskStatusSchema }),
 } as const;

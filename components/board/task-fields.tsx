@@ -5,7 +5,9 @@ import { useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { TaskPriority } from "@/generated/prisma/enums";
 import {
+  TASK_PRIORITY_LABELS,
   TASK_ESTIMATE_MAX_MINUTES,
   TASK_NOTES_MAX,
   TASK_TITLE_MAX,
@@ -16,10 +18,11 @@ export type TaskFieldDefaults = {
   notes?: string;
   dueDate?: string;
   estimateMinutes?: string;
+  priority?: TaskPriority;
 };
 
 /**
- * The four editable fields, shared by the create and edit forms so the two can
+ * The editable fields, shared by the create and edit forms so the two can
  * never drift apart. The limits come from the same constants the Zod schema
  * uses, so the browser stops what the server would reject anyway.
  */
@@ -88,6 +91,22 @@ export function TaskFields({
             In minutes. 90 is an hour and a half.
           </p>
         </div>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-priority`}>Priority</Label>
+        <select
+          id={`${id}-priority`}
+          name="priority"
+          defaultValue={defaults.priority ?? TaskPriority.MEDIUM}
+          className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
+        >
+          {Object.entries(TASK_PRIORITY_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   );
