@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { SignOutButton } from "@/components/sign-out-button";
+import { ProfileMenu } from "@/components/profile-menu";
 import { auth } from "@/lib/auth";
 
 export default async function RootLayout({
@@ -17,8 +17,6 @@ export default async function RootLayout({
     redirect("/sign-in");
   }
 
-  const displayName = session.user.name || session.user.email;
-
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
@@ -28,12 +26,7 @@ export default async function RootLayout({
         >
           HumanKa
         </Link>
-        <div className="flex items-center gap-3">
-          <span className="text-muted-foreground hidden text-sm sm:inline">
-            {displayName}
-          </span>
-          <SignOutButton />
-        </div>
+        <ProfileMenu name={session.user.name} email={session.user.email} />
       </header>
       <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>
     </div>
