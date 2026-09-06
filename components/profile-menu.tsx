@@ -1,0 +1,114 @@
+"use client";
+
+import { Loader2, LogOut, Settings, UserRound } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
+
+type ProfileMenuProps = {
+  name: string | null;
+  email: string;
+};
+
+export function ProfileMenu({ name, email }: ProfileMenuProps) {
+  const router = useRouter();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  async function handleSignOut() {
+    setPending(true);
+    try {
+      await authClient.signOut();
+      router.push("/sign-in");
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div ref={menuRef} className="relative flex items-center gap-3">
+      <span className="text-muted-foreground text-sm">{name || email}</span>
+      <Button
+        variant="outline"
+        size="icon"
+        aria-label="Open profile menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="rounded-full"
+      >
+        <UserRound className="size-5" />
+      </Button>
+
+      {open ? (
+        <div
+          role="menu"
+          aria-label="Profile menu"
+          className="bg-popover text-popover-foreground absolute top-full right-0 z-50 mt-2 w-72 rounded-lg border p-2 shadow-lg"
+        >
+          <div className="border-b px-2 py-2.5">
+            <p className="truncate text-sm font-semibold">{name || "Account"}</p>
+            <p className="text-muted-foreground mt-0.5 truncate text-xs">
+              {email}
+            </p>
+          </div>
+
+          <div className="pt-2">
+            <Link
+              href="/user/profile"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm outline-none focus-visible:ring-2"
+            >
+              <Settings className="size-4" />
+              Settings
+            </Link>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              disabled={pending}
+              className="hover:bg-accent focus-visible:ring-ring flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-destructive outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50"
+            >
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <LogOut className="size-4" />
+              )}
+              Logout
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
