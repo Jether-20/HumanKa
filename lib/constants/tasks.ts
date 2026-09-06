@@ -1,4 +1,4 @@
-import { TaskStatus } from "@/generated/prisma/enums";
+import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 
 /** Left-to-right order of the board. The only place column order is defined. */
 export const BOARD_COLUMNS = [
@@ -23,6 +23,12 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: "To Do",
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed",
+};
+
+export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
+  LOW: "Low priority",
+  MEDIUM: "Medium priority",
+  HIGH: "High priority",
 };
 
 export const TASK_TITLE_MAX = 200;

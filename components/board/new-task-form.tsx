@@ -4,8 +4,9 @@ import { Loader2 } from "lucide-react";
 import { useActionState, useEffect, useRef } from "react";
 
 import { TaskFields } from "@/components/board/task-fields";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { createTask, type ActionResult } from "@/lib/actions/tasks";
+import { cn } from "@/lib/utils";
 
 export function NewTaskForm() {
   const detailsRef = useRef<HTMLDetailsElement>(null);
@@ -26,18 +27,27 @@ export function NewTaskForm() {
   }, [state]);
 
   return (
-    <details ref={detailsRef} className="bg-card group rounded-xl border">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-medium [&::-webkit-details-marker]:hidden">
+    <details ref={detailsRef} className="group relative z-40">
+      <summary
+        className={cn(
+          buttonVariants(),
+          "cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+        )}
+      >
         Add a task
         <span
           aria-hidden
-          className="text-muted-foreground group-open:text-delta font-mono text-lg leading-none transition-transform group-open:rotate-45"
+          className="font-mono text-lg leading-none transition-transform group-open:rotate-45"
         >
           +
         </span>
       </summary>
 
-      <form ref={formRef} action={formAction} className="border-t px-5 py-5">
+      <form
+        ref={formRef}
+        action={formAction}
+        className="bg-card absolute top-full right-0 mt-3 w-[min(28rem,calc(100vw-2rem))] rounded-xl border p-5 shadow-xl"
+      >
         <TaskFields />
 
         {state && !state.ok ? (

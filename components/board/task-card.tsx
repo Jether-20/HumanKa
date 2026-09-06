@@ -1,6 +1,9 @@
+import { Flag } from "lucide-react";
+
 import { MoveActions } from "@/components/board/move-actions";
 import { TaskEditor } from "@/components/board/task-editor";
-import { TaskStatus } from "@/generated/prisma/enums";
+import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
+import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 import {
   daysUntilDue,
   dueDateInputValue,
@@ -37,9 +40,24 @@ function dueDateTone(task: BoardTask) {
 
 export function TaskCard({ task }: { task: BoardTask }) {
   const due = dueDateTone(task);
+  const priorityTone = {
+    [TaskPriority.LOW]: "border-delta/35 bg-delta/10 text-delta",
+    [TaskPriority.MEDIUM]: "border-primary/35 bg-primary/10 text-primary",
+    [TaskPriority.HIGH]:
+      "border-destructive/35 bg-destructive/10 text-destructive",
+  }[task.priority];
 
   return (
-    <article className="bg-card rounded-lg border p-4">
+    <article className="bg-card relative mt-3 rounded-lg border px-4 pt-6 pb-4 shadow-xs">
+      <div
+        className={cn(
+          "absolute -top-3 left-3 flex items-center gap-1.5 rounded-md border px-2 py-1 text-[0.65rem] font-semibold tracking-wide uppercase",
+          priorityTone
+        )}
+      >
+        <Flag className="size-3" />
+        {TASK_PRIORITY_LABELS[task.priority]}
+      </div>
       <h3
         className={cn(
           "leading-snug font-medium",
@@ -78,6 +96,7 @@ export function TaskCard({ task }: { task: BoardTask }) {
             notes: task.notes ?? "",
             dueDate: dueDateInputValue(task.dueDate),
             estimateMinutes: task.estimateMinutes?.toString() ?? "",
+            priority: task.priority,
           }}
         />
       </div>

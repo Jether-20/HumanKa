@@ -25,26 +25,22 @@ export default async function DashboardPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Board</h1>
-        <p className="text-muted-foreground font-mono text-xs">
-          {total === 0
-            ? "no open tasks"
-            : `${total} open ${total === 1 ? "task" : "tasks"}`}
-        </p>
-      </div>
-
-      <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed">
-        Every move is timestamped and kept. Nothing here overwrites what came
-        before it.
-      </p>
-
-      <div className="mt-8">
+    <div className="mx-auto max-w-[90rem]">
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Kanban Board
+          </h1>
+          <p className="text-muted-foreground mt-1 font-mono text-xs">
+            {total === 0
+              ? "no open tasks"
+              : `${total} open ${total === 1 ? "task" : "tasks"}`}
+          </p>
+        </div>
         <NewTaskForm />
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-3 lg:gap-6">
+      <div className="mt-8 grid gap-6 overflow-x-auto pb-4 lg:grid-cols-3">
         {BOARD_COLUMNS.map((column) => (
           <BoardColumn
             key={column.status}
