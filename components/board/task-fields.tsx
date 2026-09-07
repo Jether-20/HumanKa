@@ -8,8 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { TaskPriority } from "@/generated/prisma/enums";
 import {
   TASK_PRIORITY_LABELS,
-  TASK_ESTIMATE_MAX_MINUTES,
   TASK_NOTES_MAX,
+  TASK_TIME_OPTIONS,
   TASK_TITLE_MAX,
 } from "@/lib/constants/tasks";
 
@@ -17,9 +17,18 @@ export type TaskFieldDefaults = {
   title?: string;
   notes?: string;
   dueDate?: string;
-  estimateMinutes?: string;
+  dueTime?: string;
   priority?: TaskPriority;
 };
+
+function todayInputValue() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = (today.getMonth() + 1).toString().padStart(2, "0");
+  const day = today.getDate().toString().padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
 
 /**
  * The editable fields, shared by the create and edit forms so the two can
@@ -66,30 +75,26 @@ export function TaskFields({
             id={`${id}-dueDate`}
             name="dueDate"
             type="date"
+            min={todayInputValue()}
             defaultValue={defaults.dueDate}
           />
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor={`${id}-estimate`}>Estimate</Label>
-          <Input
-            id={`${id}-estimate`}
-            name="estimateMinutes"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={TASK_ESTIMATE_MAX_MINUTES}
-            step={5}
-            defaultValue={defaults.estimateMinutes}
-            placeholder="90"
-            aria-describedby={`${id}-estimate-hint`}
-          />
-          <p
-            id={`${id}-estimate-hint`}
-            className="text-muted-foreground text-xs"
+          <Label htmlFor={`${id}-dueTime`}>Time</Label>
+          <select
+            id={`${id}-dueTime`}
+            name="dueTime"
+            defaultValue={defaults.dueTime ?? ""}
+            className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]"
           >
-            In minutes. 90 is an hour and a half.
-          </p>
+            <option value="">No time</option>
+            {TASK_TIME_OPTIONS.map((time) => (
+              <option key={time.value} value={time.value}>
+                {time.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
