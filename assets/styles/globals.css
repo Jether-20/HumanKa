@@ -1,18 +1,36 @@
 @import "tailwindcss";
 
-/* HumanKa is dark-only. The palette below was pixel-sampled from the previous
-   build, so the values stay as the exact hex that was measured — converting to
-   oklch would round-trip a few thousandths off the sampled colour for no gain.
-   Anything the sample did not cover (destructive) keeps its shadcn oklch value,
-   which is also why the two notations sit side by side.
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-   There is no light theme and no theme toggle, so `:root` carries the only
-   palette. The `.dark` class block and its `@custom-variant` were removed with
-   it — nothing ever set that class, and a second palette no code can reach is
-   just a trap for the next person editing colours. */
 :root {
   --radius: 0.625rem;
 
+  --background: #f7fbfa;
+  --foreground: #10211f;
+  --card: #ffffff;
+  --card-foreground: #10211f;
+  --popover: #ffffff;
+  --popover-foreground: #10211f;
+  --border: #d8e5e2;
+  --input: #d8e5e2;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --secondary: #e6f0ee;
+  --secondary-foreground: #10211f;
+  --muted: #e6f0ee;
+  --muted-foreground: #58706b;
+  --accent: #e6f0ee;
+  --accent-foreground: #10211f;
+  --ring: #0d9488;
+  --destructive: oklch(0.577 0.245 27.325);
+  --brand: #0f766e;
+  --delta: #0d9488;
+  --chart-1: #14b8a6;
+}
+
+/* Keep the original pixel-sampled dark palette intact while the default root
+   palette supplies the light theme. */
+[data-theme="dark"] {
   --background: #0b1413; /* hue-tinted to match the accent */
   --foreground: #e8f1ef; /* green-tinted white */
 
@@ -95,15 +113,15 @@
     @apply border-border outline-ring/50;
   }
   html {
-    /* Dark-only app, so tell the browser: native scrollbars, form controls and
-       Chrome's autofill background all follow suit instead of rendering light
-       against the page. */
-    color-scheme: dark;
+    color-scheme: light;
 
     /* Chromium on Windows rubber-bands the whole page past the end of the
        scroll range, so the header and footer visibly spring. Scrolling itself
        is untouched — long pages still scroll, they just stop at the end. */
     @apply overscroll-y-none;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground;
