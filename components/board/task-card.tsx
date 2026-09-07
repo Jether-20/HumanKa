@@ -2,8 +2,12 @@ import { CalendarDays, Clock3, Flag } from "lucide-react";
 
 import { DraggableTask } from "@/components/board/draggable-task";
 import { TaskEditor } from "@/components/board/task-editor";
+import { TaskViewer } from "@/components/board/task-viewer";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
-import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+} from "@/lib/constants/tasks";
 import {
   daysUntilDue,
   dueDateInputValue,
@@ -40,6 +44,16 @@ function dueDateTone(task: BoardTask) {
 
 export function TaskCard({ task }: { task: BoardTask }) {
   const due = dueDateTone(task);
+  const viewer = (
+    <TaskViewer
+      title={task.title}
+      notes={task.notes ?? ""}
+      dueDate={task.dueDate ? formatDueDate(task.dueDate) : null}
+      dueTime={task.dueTime ? formatDueTime(task.dueTime) : null}
+      priority={TASK_PRIORITY_LABELS[task.priority]}
+      status={TASK_STATUS_LABELS[task.status]}
+    />
+  );
   const priorityTone = {
     [TaskPriority.LOW]: "border-delta/35 bg-delta/10 text-delta",
     [TaskPriority.MEDIUM]: "border-primary/35 bg-primary/10 text-primary",
@@ -93,17 +107,20 @@ export function TaskCard({ task }: { task: BoardTask }) {
         ) : null}
 
         <div className="mt-4 border-t pt-3">
-          <TaskEditor
-            id={task.id}
-            title={task.title}
-            defaults={{
-              title: task.title,
-              notes: task.notes ?? "",
-              dueDate: dueDateInputValue(task.dueDate),
-              dueTime: task.dueTime ?? "",
-              priority: task.priority,
-            }}
-          />
+          {task.status === TaskStatus.COMPLETED ? viewer : (
+            <TaskEditor
+              id={task.id}
+              title={task.title}
+              defaults={{
+                title: task.title,
+                notes: task.notes ?? "",
+                dueDate: dueDateInputValue(task.dueDate),
+                dueTime: task.dueTime ?? "",
+                priority: task.priority,
+              }}
+              secondaryAction={viewer}
+            />
+          )}
         </div>
       </div>
     </DraggableTask>

@@ -1,7 +1,11 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useActionState, useEffect, useRef } from "react";
+import {
+  useActionState,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   TaskFields,
@@ -18,47 +22,51 @@ export function TaskEditor({
   id,
   title,
   defaults,
+  secondaryAction,
 }: {
   id: string;
   title: string;
   defaults: TaskFieldDefaults;
+  secondaryAction?: ReactNode;
 }) {
-  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
 
   const [saveState, saveAction, saving] = useActionState<
     ActionResult | null,
     FormData
-  >(async (_previous, formData) => updateTask(formData), null);
+  >(async (_previous, formData) => {
+    const result = await updateTask(formData);
+    if (result.ok) setOpen(false);
+    return result;
+  }, null);
 
   const [archiveState, archiveAction, archiving] = useActionState<
     ActionResult | null,
     FormData
   >(async (_previous, formData) => archiveTask(formData), null);
 
-  useEffect(() => {
-    if (saveState?.ok && detailsRef.current) detailsRef.current.open = false;
-  }, [saveState]);
-
   const error = [saveState, archiveState].find(
     (state) => state && !state.ok
   ) as { ok: false; error: string } | undefined;
 
   return (
-    <details ref={detailsRef} className="group/edit">
-      <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
-        Edit
-        <span
-          aria-hidden
-          className="font-mono leading-none transition-transform group-open/edit:rotate-45"
+    <div>
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs font-medium"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
         >
-          +
-        </span>
-      </summary>
+          Edit <span aria-hidden>{open ? "×" : "+"}</span>
+        </button>
+        {secondaryAction}
+      </div>
 
       {/* One form, two actions: Save posts it to updateTask, and the archive
           button overrides the target with formAction. Nesting a second <form>
           for the archive would be invalid markup. */}
-      <form action={saveAction} className="mt-4">
+      {open ? <form action={saveAction} className="mt-4">
         <input type="hidden" name="id" value={id} />
         <TaskFields defaults={defaults} />
 
@@ -99,7 +107,7 @@ export function TaskEditor({
           Archiving takes the card off the board. Nothing is deleted — the task
           and its events stay in the log.
         </p>
-      </form>
-    </details>
+      </form> : null}
+    </div>
   );
 }
