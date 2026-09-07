@@ -215,12 +215,16 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
       select: {
         title: true,
         notes: true,
+        status: true,
         dueDate: true,
         dueTime: true,
         priority: true,
       },
     });
     if (!task) return MISSING;
+    if (task.status === TaskStatus.COMPLETED) {
+      return { ok: false, error: "Completed tasks can only be viewed." };
+    }
 
     // One event per field that actually moved, so a rename and a pushed
     // deadline stay separately countable instead of collapsing into a single
