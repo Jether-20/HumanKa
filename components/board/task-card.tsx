@@ -1,6 +1,6 @@
-import { Flag } from "lucide-react";
+import { CalendarDays, Clock3, Flag } from "lucide-react";
 
-import { MoveActions } from "@/components/board/move-actions";
+import { DraggableTask } from "@/components/board/draggable-task";
 import { TaskEditor } from "@/components/board/task-editor";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
@@ -8,7 +8,7 @@ import {
   daysUntilDue,
   dueDateInputValue,
   formatDueDate,
-  formatEstimate,
+  formatDueTime,
   type BoardTask,
 } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
@@ -24,18 +24,18 @@ function dueDateTone(task: BoardTask) {
   const stamp = formatDueDate(task.dueDate);
 
   if (task.status === TaskStatus.COMPLETED) {
-    return { text: `due ${stamp}`, className: "text-muted-foreground" };
+    return { text: stamp, className: "text-muted-foreground" };
   }
   if (days < 0) {
     return {
-      text: `due ${stamp} · ${Math.abs(days)}d late`,
+      text: `${stamp} · ${Math.abs(days)}d late`,
       className: "text-destructive",
     };
   }
   if (days === 0) {
-    return { text: `due ${stamp} · today`, className: "text-delta" };
+    return { text: `${stamp} · today`, className: "text-delta" };
   }
-  return { text: `due ${stamp}`, className: "text-muted-foreground" };
+  return { text: stamp, className: "text-muted-foreground" };
 }
 
 export function TaskCard({ task }: { task: BoardTask }) {
@@ -48,58 +48,64 @@ export function TaskCard({ task }: { task: BoardTask }) {
   }[task.priority];
 
   return (
-    <article className="bg-card relative mt-3 rounded-lg border px-4 pt-6 pb-4 shadow-xs">
+    <DraggableTask id={task.id} status={task.status}>
       <div
         className={cn(
-          "absolute -top-3 left-3 flex items-center gap-1.5 rounded-md border px-2 py-1 text-[0.65rem] font-semibold tracking-wide uppercase",
+          "relative z-10 flex w-fit min-w-36 items-center gap-1.5 rounded-tl-xl rounded-tr-[1.75rem] border border-b-0 px-4 py-2 pr-7 text-[0.65rem] font-semibold tracking-wide uppercase after:absolute after:-bottom-px after:right-px after:left-px after:h-px after:bg-card",
           priorityTone
         )}
       >
         <Flag className="size-3" />
         {TASK_PRIORITY_LABELS[task.priority]}
       </div>
-      <h3
-        className={cn(
-          "leading-snug font-medium",
-          task.status === TaskStatus.COMPLETED && "text-muted-foreground"
-        )}
-      >
-        {task.title}
-      </h3>
 
-      {task.notes ? (
-        <p className="text-muted-foreground mt-2 line-clamp-3 text-sm leading-relaxed">
-          {task.notes}
-        </p>
-      ) : null}
+      <div className="bg-card -mt-px rounded-tr-xl rounded-b-xl border px-4 pt-4 pb-4 shadow-sm">
+        <h3
+          className={cn(
+            "text-base leading-snug font-semibold",
+            task.status === TaskStatus.COMPLETED && "text-muted-foreground"
+          )}
+        >
+          {task.title}
+        </h3>
 
-      {due || task.estimateMinutes ? (
-        <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs">
-          {due ? <span className={due.className}>{due.text}</span> : null}
-          {task.estimateMinutes ? (
-            <span className="text-muted-foreground">
-              est {formatEstimate(task.estimateMinutes)}
-            </span>
-          ) : null}
-        </p>
-      ) : null}
+        {due || task.dueTime ? (
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 font-mono text-xs">
+            {due ? (
+              <span className={cn("flex items-center gap-1.5", due.className)}>
+                <CalendarDays className="size-3.5" />
+                {due.text}
+              </span>
+            ) : null}
+            {task.dueTime ? (
+              <span className="text-muted-foreground flex items-center gap-1.5">
+                <Clock3 className="size-3.5" />
+                {formatDueTime(task.dueTime)}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
-      {/* Move first and always visible; edit folds away underneath so an open
-          form gets the full width of the card rather than sharing a row. */}
-      <div className="mt-4 grid gap-3 border-t pt-3">
-        <MoveActions id={task.id} title={task.title} status={task.status} />
-        <TaskEditor
-          id={task.id}
-          title={task.title}
-          defaults={{
-            title: task.title,
-            notes: task.notes ?? "",
-            dueDate: dueDateInputValue(task.dueDate),
-            estimateMinutes: task.estimateMinutes?.toString() ?? "",
-            priority: task.priority,
-          }}
-        />
+        {task.notes ? (
+          <p className="text-muted-foreground mt-4 line-clamp-3 text-sm leading-relaxed">
+            {task.notes}
+          </p>
+        ) : null}
+
+        <div className="mt-4 border-t pt-3">
+          <TaskEditor
+            id={task.id}
+            title={task.title}
+            defaults={{
+              title: task.title,
+              notes: task.notes ?? "",
+              dueDate: dueDateInputValue(task.dueDate),
+              dueTime: task.dueTime ?? "",
+              priority: task.priority,
+            }}
+          />
+        </div>
       </div>
-    </article>
+    </DraggableTask>
   );
 }

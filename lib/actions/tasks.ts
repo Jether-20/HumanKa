@@ -44,7 +44,7 @@ function taskInputFromForm(formData: FormData) {
     title: formString(formData, "title"),
     notes: formString(formData, "notes"),
     dueDate: formString(formData, "dueDate"),
-    estimateMinutes: formString(formData, "estimateMinutes"),
+    dueTime: formString(formData, "dueTime"),
     priority: formString(formData, "priority"),
   };
 }
@@ -124,7 +124,7 @@ export async function createTask(formData: FormData): Promise<ActionResult> {
           title: input.title,
           notes: input.notes,
           dueDate: input.dueDate,
-          estimateMinutes: input.estimateMinutes,
+          dueTime: input.dueTime,
           priority: input.priority,
           status: TaskStatus.TODO,
           position: await nextPosition(tx, userId, TaskStatus.TODO),
@@ -216,7 +216,7 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
         title: true,
         notes: true,
         dueDate: true,
-        estimateMinutes: true,
+        dueTime: true,
         priority: true,
       },
     });
@@ -254,10 +254,10 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
       });
     }
 
-    if (task.estimateMinutes !== input.estimateMinutes) {
+    if (task.dueTime !== input.dueTime) {
       events.push({
-        type: "ESTIMATE_CHANGED",
-        payload: { from: task.estimateMinutes, to: input.estimateMinutes },
+        type: "DUE_TIME_CHANGED",
+        payload: { from: task.dueTime, to: input.dueTime },
       });
     }
 

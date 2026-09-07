@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { TaskEventType } from "@/generated/prisma/enums";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 import {
-  TASK_ESTIMATE_MAX_MINUTES,
   TASK_NOTES_MAX,
   TASK_TITLE_MAX,
 } from "@/lib/constants/tasks";
@@ -143,19 +142,27 @@ const optionalDueDateField = optionalTrimmed
   )
   .transform((value) =>
     value === null ? null : new Date(`${value.slice(0, 10)}T00:00:00.000Z`)
+  )
+  .refine(
+    (value) => {
+      if (value === null) return true;
+
+      const now = new Date();
+      const today = Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate()
+      );
+
+      return value.getTime() >= today;
+    },
+    "Due date cannot be in the past"
   );
 
-const optionalEstimateField = optionalTrimmed
-  .refine(
-    (value) => value === null || /^\d+$/.test(value),
-    "Enter a whole number of minutes"
-  )
-  .transform((value) => (value === null ? null : Number(value)))
-  .refine(
-    (value) =>
-      value === null || (value >= 1 && value <= TASK_ESTIMATE_MAX_MINUTES),
-    `Estimate must be between 1 and ${TASK_ESTIMATE_MAX_MINUTES} minutes`
-  );
+const optionalDueTimeField = optionalTrimmed.refine(
+  (value) => value === null || /^(?:[01]\d|2[0-3]):(?:00|30)$/.test(value),
+  "Select a valid time"
+);
 
 /** The editable surface of a task — shared by create and update. */
 export const taskInputSchema = z.object({
@@ -169,7 +176,7 @@ export const taskInputSchema = z.object({
     `Notes must be at most ${TASK_NOTES_MAX} characters`
   ),
   dueDate: optionalDueDateField,
-  estimateMinutes: optionalEstimateField,
+  dueTime: optionalDueTimeField,
   priority: taskPrioritySchema,
 });
 
@@ -209,6 +216,10 @@ export const taskEventPayloadSchemas = {
   ESTIMATE_CHANGED: z.object({
     from: z.number().nullable(),
     to: z.number().nullable(),
+  }),
+  DUE_TIME_CHANGED: z.object({
+    from: z.string().nullable(),
+    to: z.string().nullable(),
   }),
   PRIORITY_CHANGED: z.object({
     from: taskPrioritySchema,

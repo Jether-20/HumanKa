@@ -98,6 +98,8 @@ model Task {
   /// Sort order within a column. Gaps are fine; only the relative order is read.
   position        Int
   dueDate         DateTime?   @db.Date
+  dueTime         String?     @db.VarChar(5)
+  /// Legacy duration data is retained so this migration does not discard it.
   estimateMinutes Int?
   archivedAt      DateTime?
   createdAt       DateTime    @default(now())
@@ -147,6 +149,7 @@ enum TaskEventType {
   NOTES_CHANGED
   DUE_DATE_CHANGED
   ESTIMATE_CHANGED
+  DUE_TIME_CHANGED
   PRIORITY_CHANGED
   ARCHIVED
 }

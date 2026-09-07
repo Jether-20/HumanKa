@@ -45,6 +45,7 @@ export default async function DashboardPage() {
           <BoardColumn
             key={column.status}
             id={column.status.toLowerCase()}
+            status={column.status}
             label={column.label}
             empty={column.empty}
             tasks={board[column.status]}

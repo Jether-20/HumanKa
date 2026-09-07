@@ -1,15 +1,19 @@
 import { FolderKanban } from "lucide-react";
 
 import { TaskCard } from "@/components/board/task-card";
+import { TaskDropZone } from "@/components/board/task-drop-zone";
+import type { TaskStatus } from "@/generated/prisma/enums";
 import type { BoardTask } from "@/lib/tasks";
 
 export function BoardColumn({
   id,
+  status,
   label,
   empty,
   tasks,
 }: {
   id: string;
+  status: TaskStatus;
   label: string;
   empty: string;
   tasks: BoardTask[];
@@ -31,21 +35,17 @@ export function BoardColumn({
         </span>
       </header>
 
-      <div className="bg-card/40 min-h-80 flex-1 rounded-tr-xl rounded-b-xl border p-3">
-        {tasks.length === 0 ? (
-          <p className="text-muted-foreground p-2 text-sm leading-relaxed">
-            {empty}
-          </p>
-        ) : (
-          <ol className="grid gap-4">
-            {tasks.map((task) => (
-              <li key={task.id}>
-                <TaskCard task={task} />
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      <TaskDropZone
+        status={status}
+        empty={empty}
+        hasTasks={tasks.length > 0}
+      >
+        {tasks.map((task) => (
+          <li key={task.id}>
+            <TaskCard task={task} />
+          </li>
+        ))}
+      </TaskDropZone>
     </section>
   );
 }

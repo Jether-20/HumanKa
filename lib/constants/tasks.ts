@@ -33,5 +33,16 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
 
 export const TASK_TITLE_MAX = 200;
 export const TASK_NOTES_MAX = 2000;
-/** Thirty days. High enough never to be hit in practice, low enough to bound the column. */
-export const TASK_ESTIMATE_MAX_MINUTES = 60 * 24 * 30;
+
+/** Every half hour in a day, stored as 24-hour `HH:mm` values. */
+export const TASK_TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
+  const totalMinutes = index * 30;
+  const hour = Math.floor(totalMinutes / 60);
+  const minute = totalMinutes % 60;
+  const displayHour = hour % 12 || 12;
+
+  return {
+    value: `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`,
+    label: `${displayHour}:${minute.toString().padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`,
+  };
+});
