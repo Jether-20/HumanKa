@@ -2,6 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { MainNav } from "@/components/main-nav";
 import { ProfileMenu } from "@/components/profile-menu";
 import { auth } from "@/lib/auth";
 
@@ -19,14 +20,22 @@ export default async function RootLayout({
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
-        <Link
-          href="/dashboard"
-          className="text-brand text-xl font-bold tracking-tight"
-        >
-          HumanKa
-        </Link>
-        <ProfileMenu name={session.user.name} email={session.user.email} />
+      <header className="border-b">
+        <div className="flex items-center justify-between gap-6 px-4 py-3 sm:px-6">
+          <Link
+            href="/dashboard"
+            className="text-brand shrink-0 text-xl font-bold tracking-tight"
+          >
+            HumanKa
+          </Link>
+          <div className="hidden flex-1 justify-center md:flex">
+            <MainNav />
+          </div>
+          <ProfileMenu name={session.user.name} email={session.user.email} />
+        </div>
+        <div className="overflow-x-auto border-t px-4 py-2 md:hidden sm:px-6">
+          <MainNav />
+        </div>
       </header>
       <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>
     </div>
