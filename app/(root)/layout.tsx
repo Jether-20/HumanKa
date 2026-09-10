@@ -17,6 +17,9 @@ export default async function RootLayout({
   if (!session) {
     redirect("/sign-in");
   }
+  if (session.user.role === "admin") {
+    redirect("/admin/overview");
+  }
 
   return (
     <div className="flex flex-1 flex-col">

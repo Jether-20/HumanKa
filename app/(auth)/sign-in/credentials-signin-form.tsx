@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { authClient } from "@/lib/auth-client";
-import { safeRedirectPath } from "@/lib/utils";
+import { homePathForRole, safeRedirectPath } from "@/lib/utils";
 import { signInSchema, type SignInValues } from "@/lib/validators";
 
 export function CredentialsSignInForm({
@@ -39,7 +39,7 @@ export function CredentialsSignInForm({
     const isEmail = values.identifier.includes("@");
 
     try {
-      const { error } = isEmail
+      const { data, error } = isEmail
         ? await authClient.signIn.email({
             email: values.identifier,
             password: values.password,
@@ -56,7 +56,9 @@ export function CredentialsSignInForm({
         return;
       }
 
-      router.push(safeRedirectPath(callbackUrl));
+      router.push(
+        safeRedirectPath(callbackUrl, homePathForRole(data?.user.role))
+      );
       router.refresh();
     } catch {
       setFormError("Something went wrong. Please try again.");
