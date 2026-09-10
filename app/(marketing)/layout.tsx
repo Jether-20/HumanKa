@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { auth } from "@/lib/auth";
+import { homePathForRole } from "@/lib/utils";
 
 export default async function MarketingLayout({
   children,
@@ -15,7 +16,7 @@ export default async function MarketingLayout({
   // check happens here. A signed-in visitor wants the board, not the pitch.
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) {
-    redirect("/dashboard");
+    redirect(homePathForRole(session.user.role));
   }
 
   return (

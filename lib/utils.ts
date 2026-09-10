@@ -15,3 +15,7 @@ export function safeRedirectPath(path?: string | null, fallback = "/dashboard") 
   }
   return fallback;
 }
+
+export function homePathForRole(role?: string | null) {
+  return role === "admin" ? "/admin/overview" : "/dashboard";
+}

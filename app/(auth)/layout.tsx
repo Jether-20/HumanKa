@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
+import { homePathForRole } from "@/lib/utils";
 
 export default async function AuthLayout({
   children,
@@ -11,7 +12,7 @@ export default async function AuthLayout({
   // Authoritative check: already-authenticated users don't belong on auth pages.
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) {
-    redirect("/dashboard");
+    redirect(homePathForRole(session.user.role));
   }
 
   return (
