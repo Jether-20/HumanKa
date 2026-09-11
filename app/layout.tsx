@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Script from "next/script";
 
 import { Footer } from "@/components/footer";
 import "@/assets/styles/globals.css";
@@ -63,10 +62,10 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="flex min-h-svh flex-col antialiased">
-        <Script id="theme" strategy="beforeInteractive">
-          {themeScript}
-        </Script>
         {/* The only full-viewport box in the tree. Route-group layouts fill the
             space this leaves above the footer with `flex-1` — a second
             `min-h-svh` further down makes the page overflow by exactly the
