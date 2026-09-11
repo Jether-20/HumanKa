@@ -54,13 +54,10 @@ export const metadata: Metadata = {
 
 export default function AdminOverviewPage() {
   return (
-    <main className="flex-1 px-4 py-10 sm:px-6 lg:py-14">
+    <main className="flex-1 px-4 pt-6 pb-10 sm:px-6">
       <div className="mx-auto max-w-6xl">
         <div className="max-w-2xl">
-          <p className="text-brand font-mono text-xs font-semibold tracking-[0.18em] uppercase">
-            Administration
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
             Admin overview
           </h1>
           <p className="text-muted-foreground mt-3 text-base leading-7 sm:text-lg">

@@ -1,6 +1,8 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { ProfileMenu } from "@/components/profile-menu";
 import { auth } from "@/lib/auth";
 
 export default async function AdminLayout({
@@ -16,5 +18,23 @@ export default async function AdminLayout({
     redirect("/dashboard");
   }
 
-  return <>{children}</>;
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="border-b">
+        <div className="flex items-center justify-between gap-6 px-4 py-3 sm:px-6">
+          <Link
+            href="/admin/overview"
+            className="text-brand flex items-center gap-3 text-xl font-bold tracking-tight"
+          >
+            HumanKa
+            <span className="text-muted-foreground border-l pl-3 text-sm font-medium tracking-normal">
+              Administration
+            </span>
+          </Link>
+          <ProfileMenu name={session.user.name} email={session.user.email} />
+        </div>
+      </header>
+      <main className="flex-1">{children}</main>
+    </div>
+  );
 }
