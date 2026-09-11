@@ -13,15 +13,16 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Git workflow
 
-- All work happens on feature branches. Never commit or push to main directly.
-- Never create a branch on your own initiative. Wait for my instruction.
-  When work needs a new branch — including work you judge to be out of the
-  current branch's scope — propose the branch name and what it would cover,
-  then stop and wait for my go-ahead. Do not create it, do not start coding
-  on it, and do not treat any other rule here as standing permission.
+- Coding may proceed directly on the current branch, including `main`, when
+  that is the fastest way to handle the task. Never commit or push to `main`
+  directly.
+- After coding, if the work is not already on a dedicated feature branch,
+  suggest creating one before committing or pushing. Do not create that branch
+  automatically unless I ask you to.
 - Once I have approved the branch: sync and branch —
   `git checkout main && git pull origin main && git checkout -b <branch>`.
-- Branch naming: feat/<name>, fix/<name>, chore/<name> — lowercase, hyphens.
+- Branch-name wording and separators (including whether to use dashes) are my
+  choice. Treat lowercase and hyphenated names as optional, not mandatory.
 - One branch = one scope. Do not include unrelated changes; note them and
   propose a separate branch instead.
 - If asked to make changes while already on a feature branch, confirm the

@@ -26,6 +26,12 @@ export default async function SignInPage({
   return (
     <Card>
       <CardHeader className="text-center">
+        <Link
+          href="/"
+          className="text-brand mb-2 text-xl font-bold tracking-tight"
+        >
+          HumanKa
+        </Link>
         <CardTitle className="text-2xl">Welcome back</CardTitle>
         <CardDescription>Sign in to your HumanKa account</CardDescription>
       </CardHeader>
