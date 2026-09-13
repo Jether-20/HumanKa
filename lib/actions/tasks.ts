@@ -180,7 +180,11 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
     await prisma.$transaction(async (tx) => {
       await tx.task.update({
         where: { id },
-        data: { status, position: await nextPosition(tx, userId, status) },
+        data: {
+          status,
+          position: await nextPosition(tx, userId, status),
+          completedAt: status === TaskStatus.COMPLETED ? new Date() : null,
+        },
       });
 
       await recordEvents(tx, id, userId, [

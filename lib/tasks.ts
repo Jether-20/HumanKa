@@ -1,6 +1,7 @@
 import { prisma } from "@/db/prisma";
 import { TaskStatus } from "@/generated/prisma/enums";
 import type { TaskModel } from "@/generated/prisma/models";
+import { boardDayStart } from "@/lib/board-day";
 
 export type BoardTask = TaskModel;
 export type Board = Record<TaskStatus, BoardTask[]>;
@@ -10,9 +11,16 @@ export type Board = Record<TaskStatus, BoardTask[]>;
  * out here rather than deleted — they stay in the table, and their events stay
  * in the log.
  */
-export async function getBoard(userId: string): Promise<Board> {
+export async function getBoard(userId: string, now = new Date()): Promise<Board> {
   const tasks = await prisma.task.findMany({
-    where: { userId, archivedAt: null },
+    where: {
+      userId,
+      archivedAt: null,
+      OR: [
+        { status: { not: TaskStatus.COMPLETED } },
+        { status: TaskStatus.COMPLETED, completedAt: { gte: boardDayStart(now) } },
+      ],
+    },
     orderBy: [
       { priority: "desc" },
       { position: "asc" },
