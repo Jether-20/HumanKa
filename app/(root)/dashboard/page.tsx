@@ -3,10 +3,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { BoardColumn } from "@/components/board/board-column";
+import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { NewTaskForm } from "@/components/board/new-task-form";
 import { auth } from "@/lib/auth";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import { getBoard } from "@/lib/tasks";
+import { boardDayStart } from "@/lib/board-day";
 
 export const metadata: Metadata = {
   title: "Board",
@@ -18,7 +20,8 @@ export default async function DashboardPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/sign-in");
 
-  const board = await getBoard(session.user.id);
+  const now = new Date();
+  const board = await getBoard(session.user.id, now);
   const total = BOARD_COLUMNS.reduce(
     (count, column) => count + board[column.status].length,
     0
@@ -26,6 +29,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-[90rem]">
+      <BoardDayRefresh renderedDay={boardDayStart(now).getTime()} />
       <div className="flex items-start justify-between gap-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
