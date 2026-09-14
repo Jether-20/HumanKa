@@ -18,6 +18,11 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 
 const BOARD_PATH = "/dashboard";
 
+function revalidateTaskViews() {
+  revalidatePath(BOARD_PATH);
+  revalidatePath("/user/calendar");
+}
+
 /** The transaction client handed to `prisma.$transaction(async (tx) => ...)`. */
 type TransactionClient = Parameters<
   Parameters<typeof prisma.$transaction>[0]
@@ -147,7 +152,7 @@ export async function createTask(formData: FormData): Promise<ActionResult> {
     return failed(error);
   }
 
-  revalidatePath(BOARD_PATH);
+  revalidateTaskViews();
   return { ok: true };
 }
 
@@ -195,7 +200,7 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
     return failed(error);
   }
 
-  revalidatePath(BOARD_PATH);
+  revalidateTaskViews();
   return { ok: true };
 }
 
@@ -286,7 +291,7 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
     return failed(error);
   }
 
-  revalidatePath(BOARD_PATH);
+  revalidateTaskViews();
   return { ok: true };
 }
 
@@ -324,6 +329,6 @@ export async function archiveTask(formData: FormData): Promise<ActionResult> {
     return failed(error);
   }
 
-  revalidatePath(BOARD_PATH);
+  revalidateTaskViews();
   return { ok: true };
 }
