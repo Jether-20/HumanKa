@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+
+import { MainNav } from "@/components/main-nav";
+import { ProfileMenu } from "@/components/profile-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { auth } from "@/lib/auth";
+
+export default async function AppShell({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // Authoritative session check for the protected app shell. Proxy already
+  // does an optimistic cookie check; this validates the session for real.
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) {
+    redirect("/sign-in");
+  }
+  if (session.user.role === "admin") {
+    redirect("/admin/overview");
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="border-b">
+        <div className="flex items-center justify-between gap-6 px-4 py-3 sm:px-6">
+          <Link
+            href="/dashboard"
+            className="text-brand shrink-0 text-xl font-bold tracking-tight"
+          >
+            HumanKa
+          </Link>
+          <div className="hidden flex-1 justify-center md:flex">
+            <MainNav />
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <ProfileMenu name={session.user.name} email={session.user.email} />
+          </div>
+        </div>
+        <div className="overflow-x-auto border-t px-4 py-2 md:hidden sm:px-6">
+          <MainNav />
+        </div>
+      </header>
+      <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>
+    </div>
+  );
+}
