@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { MainNav } from "@/components/main-nav";
 import { ProfileMenu } from "@/components/profile-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { auth } from "@/lib/auth";
 
 export default async function RootLayout({
@@ -34,7 +35,10 @@ export default async function RootLayout({
           <div className="hidden flex-1 justify-center md:flex">
             <MainNav />
           </div>
-          <ProfileMenu name={session.user.name} email={session.user.email} />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <ProfileMenu name={session.user.name} email={session.user.email} />
+          </div>
         </div>
         <div className="overflow-x-auto border-t px-4 py-2 md:hidden sm:px-6">
           <MainNav />
