@@ -16,27 +16,6 @@ const geistMono = Geist_Mono({
 
 const appName = process.env.NEXT_PUBLIC_APP_NAME ?? "HumanKa";
 
-const themeScript = `
-  (function () {
-    var theme = "light";
-
-    try {
-      var savedTheme = localStorage.getItem("humanka-theme");
-      theme = savedTheme === "light" || savedTheme === "dark"
-        ? savedTheme
-        : window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light";
-    } catch (error) {
-      theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    }
-
-    document.documentElement.dataset.theme = theme;
-  })();
-`;
-
 export const metadata: Metadata = {
   title: {
     default: appName,
@@ -63,7 +42,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* External async scripts are managed as React resources on navigation.
+            Block first paint until the saved theme is applied where supported. */}
+        <script src="/theme.js" async blocking="render" />
       </head>
       <body className="flex min-h-svh flex-col antialiased">
         {/* The only full-viewport box in the tree. Route-group layouts fill the

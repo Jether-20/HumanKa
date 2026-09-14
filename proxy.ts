@@ -10,7 +10,8 @@ const PUBLIC_PAGES = new Set(["/", "/sign-in", "/sign-up"]);
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (PUBLIC_PAGES.has(pathname)) {
+  // The theme bootstrap must also load on sign-in pages without a session.
+  if (PUBLIC_PAGES.has(pathname) || pathname === "/theme.js") {
     return NextResponse.next();
   }
 
