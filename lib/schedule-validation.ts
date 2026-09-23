@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDayKey } from "@/lib/calendar";
 import { TaskPriority } from "@/generated/prisma/enums";
 
 export const SCHEDULE_TITLE_MAX = 200;
@@ -13,7 +14,10 @@ export const createScheduleSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(SCHEDULE_TITLE_MAX),
   notes: z.string().trim().max(SCHEDULE_NOTES_MAX)
     .transform((value) => value || null),
-  date: scheduleDateSchema,
+  date: scheduleDateSchema.refine(
+    (date) => date >= calendarDayKey(new Date()),
+    "You can only add schedules from today onwards"
+  ),
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time"),
   priority: z.enum(TaskPriority).default(TaskPriority.MEDIUM),
 });

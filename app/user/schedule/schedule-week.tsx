@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 import { formatWeekRange, shiftWeek, weekDays } from "@/lib/schedule-calendar";
+import { calendarDayKey } from "@/lib/calendar";
 import { ScheduleForm } from "./schedule-form";
 
 export type ScheduleCalendarItem = {
@@ -31,6 +32,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
   const [selected, setSelected] = useState(selectedDate);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const days = useMemo(() => weekDays(start), [start]);
+  const today = calendarDayKey(new Date());
   const visibleSelected = days.includes(selected) ? selected : selectedDate;
   const selectedSchedules = schedules.filter((schedule) => schedule.date === visibleSelected);
   const grouped = useMemo(() => {
@@ -57,6 +59,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
         {days.map((day) => {
           const daySchedules = grouped.get(day) ?? [];
           const active = day === visibleSelected;
+          const canAdd = day >= today;
           return (
             <div key={day} className={cn("bg-card relative min-h-44 rounded-xl border p-4 text-left transition-colors hover:border-primary/60", active && "border-primary bg-primary/5 ring-2 ring-primary/20")}>
               <button type="button" onClick={() => setSelected(day)} aria-pressed={active} className="absolute inset-0 rounded-xl text-left" aria-label={`Select ${day}`} />
@@ -68,7 +71,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
                   {daySchedules.slice(0, 2).map((schedule) => <span key={schedule.id} className="block truncate text-xs"><span className="text-muted-foreground">{schedule.time}</span> {schedule.title}</span>)}
                 </span>
               </div>
-              <button type="button" onClick={() => { setSelected(day); setIsFormOpen(true); }} className="bg-background text-primary hover:bg-primary hover:text-primary-foreground absolute top-3 right-3 z-20 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors" aria-label={`Add schedule for ${day}`}><Plus className="size-4" /></button>
+              <button type="button" disabled={!canAdd} onClick={() => { setSelected(day); setIsFormOpen(true); }} className={cn("bg-background text-primary hover:bg-primary hover:text-primary-foreground absolute top-3 right-3 z-20 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors", !canAdd && "cursor-not-allowed opacity-35 hover:bg-background hover:text-primary")} aria-label={canAdd ? `Add schedule for ${day}` : `Schedules cannot be added for ${day}`}><Plus className="size-4" /></button>
             </div>
           );
         })}
@@ -83,7 +86,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
             </div>
             <span className="text-muted-foreground hidden items-center gap-1 text-sm sm:flex"><CalendarPlus className="size-4" /> Selected day</span>
           </div>
-          {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">Use the form to add one.</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className="text-muted-foreground text-xs">{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
+          {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">{visibleSelected >= today ? "Use the plus button to add one." : "Schedules can only be added from today onwards."}</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className="text-muted-foreground text-xs">{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
         </section>
       </div>
 
