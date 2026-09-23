@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Clock, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState(selectedDate);
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const days = useMemo(() => weekDays(start), [start]);
   const visibleSelected = days.includes(selected) ? selected : selectedDate;
   const selectedSchedules = schedules.filter((schedule) => schedule.date === visibleSelected);
@@ -52,20 +53,23 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {days.map((day) => {
           const daySchedules = grouped.get(day) ?? [];
           const active = day === visibleSelected;
           return (
-            <button type="button" key={day} onClick={() => setSelected(day)} aria-pressed={active}
-              className={cn("bg-card min-h-36 rounded-xl border p-3 text-left transition-colors hover:border-primary/60", active && "border-primary bg-primary/5 ring-2 ring-primary/20")}>
-              <span className="text-muted-foreground block text-xs font-medium uppercase">{dayFormatter.format(new Date(`${day}T00:00:00Z`))}</span>
-              <span className={cn("mt-1 block text-xl font-semibold", active && "text-primary")}>{dateFormatter.format(new Date(`${day}T00:00:00Z`))}</span>
-              <span className="text-muted-foreground mt-3 block text-xs">{daySchedules.length} schedule{daySchedules.length === 1 ? "" : "s"}</span>
-              <span className="mt-2 block space-y-1">
-                {daySchedules.slice(0, 2).map((schedule) => <span key={schedule.id} className="block truncate text-xs"><span className="text-muted-foreground">{schedule.time}</span> {schedule.title}</span>)}
-              </span>
-            </button>
+            <div key={day} className={cn("bg-card relative min-h-44 rounded-xl border p-4 text-left transition-colors hover:border-primary/60", active && "border-primary bg-primary/5 ring-2 ring-primary/20")}>
+              <button type="button" onClick={() => setSelected(day)} aria-pressed={active} className="absolute inset-0 rounded-xl text-left" aria-label={`Select ${day}`} />
+              <div className="relative z-10 pointer-events-none pr-8">
+                <span className="text-muted-foreground block text-xs font-medium uppercase">{dayFormatter.format(new Date(`${day}T00:00:00Z`))}</span>
+                <span className={cn("mt-1 block text-2xl font-semibold", active && "text-primary")}>{dateFormatter.format(new Date(`${day}T00:00:00Z`))}</span>
+                <span className="text-muted-foreground mt-4 block text-xs">{daySchedules.length} schedule{daySchedules.length === 1 ? "" : "s"}</span>
+                <span className="mt-2 block space-y-1">
+                  {daySchedules.slice(0, 2).map((schedule) => <span key={schedule.id} className="block truncate text-xs"><span className="text-muted-foreground">{schedule.time}</span> {schedule.title}</span>)}
+                </span>
+              </div>
+              <button type="button" onClick={() => { setSelected(day); setIsFormOpen(true); }} className="bg-background text-primary hover:bg-primary hover:text-primary-foreground absolute top-3 right-3 z-20 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors" aria-label={`Add schedule for ${day}`}><Plus className="size-4" /></button>
+            </div>
           );
         })}
       </div>
@@ -81,8 +85,17 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
           </div>
           {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">Use the form to add one.</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className="text-muted-foreground text-xs">{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
         </section>
-        <ScheduleForm key={visibleSelected} date={visibleSelected} />
       </div>
+
+      {isFormOpen && (
+        <div className="bg-foreground/40 fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" role="presentation" onMouseDown={() => setIsFormOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title" className="bg-card relative max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border p-1 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+            <Button type="button" variant="ghost" size="icon" className="absolute top-4 right-4 z-10" aria-label="Close schedule form" onClick={() => setIsFormOpen(false)}><X /></Button>
+            <div id="schedule-modal-title" className="sr-only">Create a schedule</div>
+            <ScheduleForm key={visibleSelected} date={visibleSelected} onSuccess={() => setIsFormOpen(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

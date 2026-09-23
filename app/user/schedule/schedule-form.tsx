@@ -11,7 +11,7 @@ import { createScheduleSchema, SCHEDULE_NOTES_MAX, SCHEDULE_TITLE_MAX } from "@/
 import { TaskPriority } from "@/generated/prisma/enums";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 
-export function ScheduleForm({ date }: { date: string }) {
+export function ScheduleForm({ date, onSuccess }: { date: string; onSuccess?: () => void }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -34,6 +34,7 @@ export function ScheduleForm({ date }: { date: string }) {
           if (!result.ok) { setError(result.error); return; }
           form.reset();
           setSaved(true);
+          onSuccess?.();
         } catch {
           setError("Could not save your schedule. Please try again.");
         }
