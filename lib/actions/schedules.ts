@@ -19,6 +19,7 @@ export async function createSchedule(formData: FormData): Promise<ScheduleAction
     notes: formData.get("notes"),
     date: formData.get("date"),
     time: formData.get("time"),
+    priority: formData.get("priority"),
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 

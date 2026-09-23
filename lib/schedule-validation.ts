@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TaskPriority } from "@/generated/prisma/enums";
 
 export const SCHEDULE_TITLE_MAX = 200;
 export const SCHEDULE_NOTES_MAX = 5000;
@@ -14,6 +15,7 @@ export const createScheduleSchema = z.object({
     .transform((value) => value || null),
   date: scheduleDateSchema,
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Choose a valid time"),
+  priority: z.enum(TaskPriority).default(TaskPriority.MEDIUM),
 });
 
 /** Mirrors the persisted Prisma Schedule, including its date-only column. */
