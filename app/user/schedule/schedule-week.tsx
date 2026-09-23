@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Clock, Plus, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Clock, Flag, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { TaskPriority } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 import { formatWeekRange, shiftWeek, weekDays } from "@/lib/schedule-calendar";
@@ -22,6 +23,12 @@ export type ScheduleCalendarItem = {
 
 const dayFormatter = new Intl.DateTimeFormat("en-PH", { weekday: "short", timeZone: "UTC" });
 const dateFormatter = new Intl.DateTimeFormat("en-PH", { day: "numeric", timeZone: "UTC" });
+
+const priorityTone = {
+  [TaskPriority.LOW]: "border-delta/35 bg-delta/10 text-delta",
+  [TaskPriority.MEDIUM]: "border-primary/35 bg-primary/10 text-primary",
+  [TaskPriority.HIGH]: "border-destructive/35 bg-destructive/10 text-destructive",
+} as const;
 
 export function ScheduleWeek({ start, selectedDate, schedules }: {
   start: string;
@@ -86,7 +93,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
             </div>
             <span className="text-muted-foreground hidden items-center gap-1 text-sm sm:flex"><CalendarPlus className="size-4" /> Selected day</span>
           </div>
-          {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">{visibleSelected >= today ? "Use the plus button to add one." : "Schedules can only be added from today onwards."}</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className="text-muted-foreground text-xs">{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
+          {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">{visibleSelected >= today ? "Use the plus button to add one." : "Schedules can only be added from today onwards."}</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[0.65rem] font-semibold tracking-wide uppercase", priorityTone[schedule.priority])}><Flag className="size-3" />{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
         </section>
       </div>
 
