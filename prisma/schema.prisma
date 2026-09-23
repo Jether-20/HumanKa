@@ -47,6 +47,7 @@ model Schedule {
   notes     String?
   date      DateTime @db.Date
   time      String   @db.VarChar(5)
+  priority  TaskPriority @default(MEDIUM)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

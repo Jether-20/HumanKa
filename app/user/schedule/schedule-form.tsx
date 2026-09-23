@@ -8,8 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createSchedule } from "@/lib/actions/schedules";
 import { createScheduleSchema, SCHEDULE_NOTES_MAX, SCHEDULE_TITLE_MAX } from "@/lib/schedule-validation";
+import { TaskPriority } from "@/generated/prisma/enums";
+import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 
-export function ScheduleForm({ date }: { date: string }) {
+export function ScheduleForm({ date, onSuccess }: { date: string; onSuccess?: () => void }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -32,6 +34,7 @@ export function ScheduleForm({ date }: { date: string }) {
           if (!result.ok) { setError(result.error); return; }
           form.reset();
           setSaved(true);
+          onSuccess?.();
         } catch {
           setError("Could not save your schedule. Please try again.");
         }
@@ -51,6 +54,15 @@ export function ScheduleForm({ date }: { date: string }) {
         <div className="space-y-2">
           <Label htmlFor="schedule-time">Time (Philippine time)</Label>
           <Input id="schedule-time" name="time" type="time" step={60} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="schedule-priority">Priority</Label>
+          <select id="schedule-priority" name="priority" defaultValue={TaskPriority.MEDIUM}
+            className="border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full rounded-md border px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px]">
+            {Object.entries(TASK_PRIORITY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
         </div>
         <div className="space-y-2">
           <Label htmlFor="schedule-notes">Notes (optional)</Label>

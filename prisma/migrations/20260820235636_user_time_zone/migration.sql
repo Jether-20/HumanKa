@@ -1,0 +1,3 @@
+-- This migration was already applied to the database before the migration
+-- directory was restored to the repository. Keep the history entry locally so
+-- Prisma can safely continue with later migrations.
