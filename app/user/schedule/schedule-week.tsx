@@ -30,7 +30,8 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
   const router = useRouter();
   const [selected, setSelected] = useState(selectedDate);
   const days = useMemo(() => weekDays(start), [start]);
-  const selectedSchedules = schedules.filter((schedule) => schedule.date === selected);
+  const visibleSelected = days.includes(selected) ? selected : selectedDate;
+  const selectedSchedules = schedules.filter((schedule) => schedule.date === visibleSelected);
   const grouped = useMemo(() => {
     const map = new Map<string, ScheduleCalendarItem[]>();
     for (const schedule of schedules) map.set(schedule.date, [...(map.get(schedule.date) ?? []), schedule]);
@@ -54,7 +55,7 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {days.map((day) => {
           const daySchedules = grouped.get(day) ?? [];
-          const active = day === selected;
+          const active = day === visibleSelected;
           return (
             <button type="button" key={day} onClick={() => setSelected(day)} aria-pressed={active}
               className={cn("bg-card min-h-36 rounded-xl border p-3 text-left transition-colors hover:border-primary/60", active && "border-primary bg-primary/5 ring-2 ring-primary/20")}>
@@ -73,14 +74,14 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
         <section aria-labelledby="selected-day-heading" className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 id="selected-day-heading" className="text-lg font-semibold">{new Date(`${selected}T00:00:00Z`).toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}</h2>
+              <h2 id="selected-day-heading" className="text-lg font-semibold">{new Date(`${visibleSelected}T00:00:00Z`).toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}</h2>
               <p className="text-muted-foreground text-sm">{selectedSchedules.length} schedule{selectedSchedules.length === 1 ? "" : "s"}</p>
             </div>
             <span className="text-muted-foreground hidden items-center gap-1 text-sm sm:flex"><CalendarPlus className="size-4" /> Selected day</span>
           </div>
           {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">Use the form to add one.</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{schedule.time}</span><span className="text-muted-foreground text-xs">{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
         </section>
-        <ScheduleForm key={selected} date={selected} />
+        <ScheduleForm key={visibleSelected} date={visibleSelected} />
       </div>
     </div>
   );
