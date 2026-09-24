@@ -62,7 +62,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   assert.equal((await moveTask(form({ id: task.id, status: "TODO" }))).ok, true);
   assert.equal(task.completedAt, null);
   assert.equal(events.length, 3);
-  assert.deepEqual([...invalidated].sort(), ["/dashboard", "/user/calendar", "/user/schedule"]);
+  assert.deepEqual([...invalidated].sort(), ["/dashboard", "/user/schedule"]);
 
   conflict = true;
   assert.equal((await moveTask(form({ id: task.id, status: "COMPLETED" }))).ok, false);

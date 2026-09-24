@@ -7,7 +7,7 @@ updates details and status together in one transaction, including the linked
 task. Schedule details remain read-only on board cards.
 
 Delete archives the linked task and removes the schedule from Schedule and
-Kanban, including calendar-day counts. It retains both records, completion
+Kanban. It retains both records, completion
 history, and an ARCHIVED event. Past/MISSED schedules are read-only but can be
 deleted from these views. No additional database migration is needed for edit
 and delete.
@@ -26,7 +26,7 @@ and delete.
   today. Existing undated tasks are assigned their Philippine creation day.
 - Completed cards leave the board at midnight following completion, or when
   their scheduled date range ends. Their completion events remain available
-  in the Calendar, including after reopening a task.
+  in the task event log, including after reopening a task.
 - At midnight after the end date, To Do and In Progress become MISSED.
   Completed and archived tasks are unchanged. MISSED is not an accepted user
   input. Past schedules and tasks cannot be reopened through the status action.
