@@ -13,9 +13,9 @@ deleted from these views. No additional database migration is needed for edit
 and delete.
 
 - Start and end dates are inclusive Philippine calendar dates (UTC+8).
-- Add/Edit shows a single Date field. New or rescheduled schedules start and
-  end on that date. Editing details without changing the date preserves any
-  existing multi-day range; there is no separate end/due-date input.
+- Add/Edit has no date inputs. New schedules use the day selected in the
+  calendar for both start and end dates. Editing preserves the schedule's
+  existing dates, including any multi-day range.
 - Start time and End time are required in Add/Edit, in Philippine time. End
   time must be later on the same day. Schedule and Kanban cards show the range.
   Existing schedules keep a null end time until the user supplies one in Edit;
