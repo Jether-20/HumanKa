@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TaskPriority } from "@/generated/prisma/enums";
+import { calendarDayKey } from "@/lib/calendar";
 import {
   TASK_PRIORITY_LABELS,
   TASK_NOTES_MAX,
@@ -22,12 +23,7 @@ export type TaskFieldDefaults = {
 };
 
 function todayInputValue() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = (today.getMonth() + 1).toString().padStart(2, "0");
-  const day = today.getDate().toString().padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return calendarDayKey(new Date());
 }
 
 /**
@@ -76,7 +72,7 @@ export function TaskFields({
             name="dueDate"
             type="date"
             min={todayInputValue()}
-            defaultValue={defaults.dueDate}
+            defaultValue={defaults.dueDate ?? todayInputValue()}
           />
         </div>
 

@@ -37,8 +37,8 @@ export default async function DashboardPage() {
           </h1>
           <p className="text-muted-foreground mt-1 font-mono text-xs">
             {total === 0
-              ? "no open tasks"
-              : `${total} open ${total === 1 ? "task" : "tasks"}`}
+              ? "no tasks for today"
+              : `${total} ${total === 1 ? "task" : "tasks"} today`}
           </p>
         </div>
         <NewTaskForm />

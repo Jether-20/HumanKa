@@ -47,7 +47,12 @@ model Schedule {
   notes     String?
   date      DateTime @db.Date
   time      String   @db.VarChar(5)
+  /// Null only for schedules created before end times were introduced.
+  endTime   String?  @db.VarChar(5)
   priority  TaskPriority @default(MEDIUM)
+  /// The linked task owns status, completion history, and the end/due date.
+  taskId    String   @unique @db.Uuid
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -115,6 +120,8 @@ model Task {
   priority        TaskPriority @default(MEDIUM)
   /// Sort order within a column. Gaps are fine; only the relative order is read.
   position        Int
+  /// Inclusive first day on the board, in Philippine calendar dates.
+  startDate       DateTime    @db.Date
   dueDate         DateTime?   @db.Date
   dueTime         String?     @db.VarChar(5)
   /// Legacy duration data is retained so this migration does not discard it.
@@ -125,8 +132,10 @@ model Task {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
   events          TaskEvent[]
+  schedule        Schedule?
 
   @@index([userId, status, position])
+  @@index([userId, startDate, dueDate])
   @@map("task")
 }
 
@@ -154,6 +163,7 @@ enum TaskStatus {
   TODO
   IN_PROGRESS
   COMPLETED
+  MISSED
 }
 
 enum UserRole {

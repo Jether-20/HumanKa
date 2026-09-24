@@ -1,50 +1,56 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { CalendarPlus, ChevronLeft, ChevronRight, Clock, Flag, Plus, X } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { TaskPriority } from "@/generated/prisma/enums";
+import type { TaskStatus } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
-import { formatScheduleTime, formatWeekRange, shiftWeek, weekDays } from "@/lib/schedule-calendar";
-import { calendarDayKey } from "@/lib/calendar";
+import { formatScheduleTimeRange, formatWeekRange, shiftWeek, weekDays } from "@/lib/schedule-calendar";
+import { scheduleIncludesDay } from "@/lib/task-lifecycle";
 import { ScheduleForm } from "./schedule-form";
+import { ScheduleCard } from "./schedule-card";
 
 export type ScheduleCalendarItem = {
   id: string;
   title: string;
   notes: string | null;
   time: string;
+  endTime: string | null;
   priority: keyof typeof TASK_PRIORITY_LABELS;
   date: string;
+  endDate: string;
+  taskId: string;
+  status: TaskStatus;
+  archived: boolean;
 };
 
-const priorityTone = {
-  [TaskPriority.LOW]: "border-delta/35 bg-delta/10 text-delta",
-  [TaskPriority.MEDIUM]: "border-primary/35 bg-primary/10 text-primary",
-  [TaskPriority.HIGH]: "border-destructive/35 bg-destructive/10 text-destructive",
-} as const;
-
-export function ScheduleWeek({ start, selectedDate, schedules }: {
+export function ScheduleWeek({ start, selectedDate, today, schedules }: {
   start: string;
   selectedDate: string;
+  today: string;
   schedules: ScheduleCalendarItem[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState(selectedDate);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editing, setEditing] = useState<ScheduleCalendarItem | undefined>();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (isFormOpen) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [isFormOpen]);
   const days = useMemo(() => weekDays(start), [start]);
-  const today = calendarDayKey(new Date());
   const visibleSelected = days.includes(selected) ? selected : selectedDate;
-  const selectedSchedules = schedules.filter((schedule) => schedule.date === visibleSelected);
+  const selectedSchedules = schedules.filter((schedule) => scheduleIncludesDay(schedule.date, schedule.endDate, visibleSelected));
   const grouped = useMemo(() => {
     const map = new Map<string, ScheduleCalendarItem[]>();
-    for (const schedule of schedules) map.set(schedule.date, [...(map.get(schedule.date) ?? []), schedule]);
+    for (const day of days) map.set(day, schedules.filter((schedule) => scheduleIncludesDay(schedule.date, schedule.endDate, day)));
     return map;
-  }, [schedules]);
+  }, [days, schedules]);
 
   return (
     <div className="space-y-6">
@@ -73,10 +79,10 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
                 <span className={cn("mt-1 block text-2xl font-semibold", active && "text-primary")}>{format(parseISO(day), "d")}</span>
                 <span className="text-muted-foreground mt-4 block text-xs">{daySchedules.length} schedule{daySchedules.length === 1 ? "" : "s"}</span>
                 <span className="mt-2 block space-y-1">
-                  {daySchedules.slice(0, 2).map((schedule) => <span key={schedule.id} className="block truncate text-xs"><span className="text-muted-foreground">{formatScheduleTime(schedule.time)}</span> {schedule.title}</span>)}
+                  {daySchedules.slice(0, 2).map((schedule) => <span key={schedule.id} className="block truncate text-xs"><span className="text-muted-foreground">{formatScheduleTimeRange(schedule.time, schedule.endTime)}</span> {schedule.title}</span>)}
                 </span>
               </div>
-              <button type="button" disabled={!canAdd} onClick={() => { setSelected(day); setIsFormOpen(true); }} className={cn("bg-background text-primary hover:bg-primary hover:text-primary-foreground absolute top-3 right-3 z-20 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors", !canAdd && "cursor-not-allowed opacity-35 hover:bg-background hover:text-primary")} aria-label={canAdd ? `Add schedule for ${day}` : `Schedules cannot be added for ${day}`}><Plus className="size-4" /></button>
+              <button type="button" disabled={!canAdd} onClick={() => { setSelected(day); setEditing(undefined); setIsFormOpen(true); }} className={cn("bg-background text-primary hover:bg-primary hover:text-primary-foreground absolute top-3 right-3 z-20 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors", !canAdd && "cursor-not-allowed opacity-35 hover:bg-background hover:text-primary")} aria-label={canAdd ? `Add schedule for ${day}` : `Schedules cannot be added for ${day}`}><Plus className="size-4" /></button>
             </div>
           );
         })}
@@ -91,19 +97,37 @@ export function ScheduleWeek({ start, selectedDate, schedules }: {
             </div>
             <span className="text-muted-foreground hidden items-center gap-1 text-sm sm:flex"><CalendarPlus className="size-4" /> Selected day</span>
           </div>
-          {selectedSchedules.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center"><Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" /><p className="font-medium">No schedules for this day</p><p className="text-muted-foreground mt-1 text-sm">{visibleSelected >= today ? "Use the plus button to add one." : "Schedules can only be added from today onwards."}</p></div> : <ul className="space-y-3">{selectedSchedules.map((schedule) => <li key={schedule.id} className="bg-card rounded-xl border p-5"><div className="mb-2 flex items-center justify-between gap-3"><span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{formatScheduleTime(schedule.time)}</span><span className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[0.65rem] font-semibold tracking-wide uppercase", priorityTone[schedule.priority])}><Flag className="size-3" />{TASK_PRIORITY_LABELS[schedule.priority]}</span></div><h3 className="break-words font-semibold">{schedule.title}</h3>{schedule.notes && <p className="text-muted-foreground mt-2 whitespace-pre-wrap break-words text-sm">{schedule.notes}</p>}</li>)}</ul>}
+          {selectedSchedules.length === 0 ? (
+            <div className="rounded-xl border border-dashed p-8 text-center">
+              <Plus aria-hidden className="text-muted-foreground mx-auto mb-3 size-8" />
+              <p className="font-medium">No schedules for this day</p>
+              <p className="text-muted-foreground mt-1 text-sm">{visibleSelected >= today ? "Use the plus button to add one." : "Schedules can only be added from today onwards."}</p>
+            </div>
+          ) : (
+            <ul className="space-y-3">
+              {selectedSchedules.map((schedule) => (
+                <ScheduleCard key={schedule.id} schedule={schedule} today={today} onEdit={() => {
+                  setEditing(schedule);
+                  setIsFormOpen(true);
+                }} />
+              ))}
+            </ul>
+          )}
         </section>
       </div>
 
-      {isFormOpen && (
-        <div className="bg-foreground/40 fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" role="presentation" onMouseDown={() => setIsFormOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title" className="bg-card relative max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border p-1 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
-            <Button type="button" variant="ghost" size="icon" className="absolute top-4 right-4 z-10" aria-label="Close schedule form" onClick={() => setIsFormOpen(false)}><X /></Button>
-            <div id="schedule-modal-title" className="sr-only">Create a schedule</div>
-            <ScheduleForm key={visibleSelected} date={visibleSelected} onSuccess={() => setIsFormOpen(false)} />
-          </div>
-        </div>
-      )}
+      <dialog ref={dialogRef} aria-labelledby="schedule-modal-title"
+        onClose={() => setIsFormOpen(false)}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setIsFormOpen(false);
+        }}
+        className="bg-card text-card-foreground m-auto max-h-[calc(100dvh-2rem)] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border p-1 shadow-2xl backdrop:bg-black/40">
+        <Button type="button" variant="ghost" size="icon" className="absolute top-4 right-4 z-10" aria-label="Close schedule form" onClick={() => setIsFormOpen(false)}><X /></Button>
+        <div id="schedule-modal-title" className="sr-only">{editing ? "Edit schedule" : "Create a schedule"}</div>
+        {isFormOpen && <ScheduleForm key={editing?.id ?? visibleSelected} date={visibleSelected} schedule={editing} onSuccess={() => setIsFormOpen(false)} />}
+      </dialog>
     </div>
   );
 }

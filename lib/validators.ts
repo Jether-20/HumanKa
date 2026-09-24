@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDayKey } from "@/lib/calendar";
 
 import type { TaskEventType } from "@/generated/prisma/enums";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
@@ -117,6 +118,8 @@ export type User = z.infer<typeof userSchema>;
 /* -------------------------------------------------------------------------- */
 
 export const taskStatusSchema = z.enum(TaskStatus);
+// MISSED is assigned only by the system, never accepted from a form or drag.
+export const editableTaskStatusSchema = z.enum(["TODO", "IN_PROGRESS", "COMPLETED"]);
 export const taskPrioritySchema = z.enum(TaskPriority);
 export const taskIdSchema = z.uuid("Unknown task");
 
@@ -137,7 +140,7 @@ const optionalTrimmed = z
  */
 const optionalDueDateField = optionalTrimmed
   .refine(
-    (value) => value === null || !Number.isNaN(Date.parse(value)),
+    (value) => value === null || z.iso.date().safeParse(value).success,
     "Enter a valid date"
   )
   .transform((value) =>
@@ -147,14 +150,7 @@ const optionalDueDateField = optionalTrimmed
     (value) => {
       if (value === null) return true;
 
-      const now = new Date();
-      const today = Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate()
-      );
-
-      return value.getTime() >= today;
+      return value.toISOString().slice(0, 10) >= calendarDayKey(new Date());
     },
     "Due date cannot be in the past"
   );
@@ -186,7 +182,7 @@ export const createTaskSchema = taskInputSchema;
 export const updateTaskSchema = taskInputSchema.extend({ id: taskIdSchema });
 export const moveTaskSchema = z.object({
   id: taskIdSchema,
-  status: taskStatusSchema,
+  status: editableTaskStatusSchema,
 });
 export const archiveTaskSchema = z.object({ id: taskIdSchema });
 
@@ -212,6 +208,8 @@ export const taskEventPayloadSchemas = {
   DUE_DATE_CHANGED: z.object({
     from: z.string().nullable(),
     to: z.string().nullable(),
+    fromStartDate: z.string().optional(),
+    toStartDate: z.string().optional(),
   }),
   ESTIMATE_CHANGED: z.object({
     from: z.number().nullable(),
@@ -220,6 +218,8 @@ export const taskEventPayloadSchemas = {
   DUE_TIME_CHANGED: z.object({
     from: z.string().nullable(),
     to: z.string().nullable(),
+    fromEndTime: z.string().nullable().optional(),
+    toEndTime: z.string().optional(),
   }),
   PRIORITY_CHANGED: z.object({
     from: taskPrioritySchema,
