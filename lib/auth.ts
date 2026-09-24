@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins/username";
 
 import { prisma } from "@/db/prisma";
+import { signUpSchema } from "@/lib/validators";
 
 // Better Auth validates each sign-in/up request's Origin header against these
 // (CSRF protection). Locally that's BETTER_AUTH_URL (http://localhost:3000). On
@@ -30,6 +32,21 @@ export const auth = betterAuth({
   baseURL,
   trustedOrigins,
   secret: process.env.BETTER_AUTH_SECRET,
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/update-user") return;
+      // Handles are chosen at sign-up and cannot be changed through the API.
+      if (ctx.body && ("username" in ctx.body || "displayUsername" in ctx.body)) {
+        throw new APIError("BAD_REQUEST", { message: "Your username cannot be changed." });
+      }
+      if (ctx.body && "birthdate" in ctx.body) {
+        const result = signUpSchema.shape.birthdate.safeParse(ctx.body.birthdate);
+        if (!result.success) {
+          throw new APIError("BAD_REQUEST", { message: result.error.issues[0].message });
+        }
+      }
+    }),
+  },
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
