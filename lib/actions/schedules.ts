@@ -15,7 +15,6 @@ export type ScheduleActionResult = { ok: true } | { ok: false; error: string };
 function revalidateScheduleViews() {
   revalidatePath("/user/schedule");
   revalidatePath("/dashboard");
-  revalidatePath("/user/calendar");
 }
 
 export async function createSchedule(formData: FormData): Promise<ScheduleActionResult> {

@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Board" },
-  { href: "/user/calendar", label: "Calendar" },
   { href: "/user/schedule", label: "Schedule" },
+  { href: "/user/goals", label: "Goals" },
   { href: "/insights", label: "Analytics" },
-  { href: "/notifications", label: "Notification" },
+  { href: "/notifications", label: "Notifications" },
 ] as const;
 
 export function MainNav() {

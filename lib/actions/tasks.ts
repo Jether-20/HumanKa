@@ -23,7 +23,6 @@ const BOARD_PATH = "/dashboard";
 
 function revalidateTaskViews() {
   revalidatePath(BOARD_PATH);
-  revalidatePath("/user/calendar");
   revalidatePath("/user/schedule");
 }
 

@@ -2,43 +2,11 @@ import { prisma } from "@/db/prisma";
 import { TaskStatus } from "@/generated/prisma/enums";
 import type { TaskModel } from "@/generated/prisma/models";
 import { boardDayStart } from "@/lib/board-day";
-import { calendarDayKey, calendarMonthRange, type CalendarTask } from "@/lib/calendar";
+import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
 
 export type BoardTask = TaskModel & { schedule: { id: string; endTime: string | null } | null };
 export type Board = Record<Exclude<TaskStatus, "MISSED">, BoardTask[]>;
-
-/** History survives reopening and archiving; query only the requested month. */
-export async function getCalendarTasks(userId: string, month: string): Promise<CalendarTask[]> {
-  const { start, end } = calendarMonthRange(month);
-  const completion = {
-    type: "MOVED" as const,
-    payload: { path: ["to"], equals: "COMPLETED" },
-  };
-  const [events, legacyTasks] = await Promise.all([
-    prisma.taskEvent.findMany({
-      where: { userId, ...completion, createdAt: { gte: start, lt: end }, task: { userId } },
-      select: { createdAt: true, task: { select: { id: true, title: true, notes: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
-    // The completedAt migration also preserved legacy tasks without log entries.
-    prisma.task.findMany({
-      where: {
-        userId,
-        status: TaskStatus.COMPLETED,
-        completedAt: { gte: start, lt: end },
-        events: { none: completion },
-      },
-      select: { id: true, title: true, notes: true, completedAt: true },
-    }),
-  ]);
-  return [
-    ...events.map((event) => ({ ...event.task, completedAt: event.createdAt.toISOString() })),
-    ...legacyTasks.flatMap((task) => task.completedAt
-      ? [{ ...task, completedAt: task.completedAt.toISOString() }]
-      : []),
-  ];
-}
 
 /**
  * Every task still on the board, grouped by column. Archived tasks are filtered
