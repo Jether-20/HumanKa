@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/db/prisma";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { calendarDayKey } from "@/lib/calendar";
 import { scheduleDateSchema } from "@/lib/schedule-validation";
 import { weekDays, weekStart } from "@/lib/schedule-calendar";
@@ -15,7 +14,7 @@ import { expireTasks } from "@/lib/task-expiry";
 export const metadata: Metadata = { title: "Schedule" };
 
 export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
   if (!session) redirect("/sign-in");
   if (session.user.role === "admin") redirect("/admin/overview");
   const now = new Date();
