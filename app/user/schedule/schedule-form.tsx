@@ -10,19 +10,17 @@ import { createSchedule, updateSchedule } from "@/lib/actions/schedules";
 import { createScheduleSchema, updateScheduleSchema, SCHEDULE_NOTES_MAX, SCHEDULE_TITLE_MAX } from "@/lib/schedule-validation";
 import { TaskPriority } from "@/generated/prisma/enums";
 import { BOARD_COLUMNS, TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
-import { calendarDayKey } from "@/lib/calendar";
 import type { ScheduleCalendarItem } from "./schedule-week";
 
 export function ScheduleForm({ date, schedule, onSuccess }: { date: string; schedule?: ScheduleCalendarItem; onSuccess?: () => void }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [startDate, setStartDate] = useState(schedule?.date ?? date);
+  const startDate = schedule?.date ?? date;
   const [startTime, setStartTime] = useState(schedule?.time ?? "");
   // New schedules use one day. Preserve an existing range when only editing
   // its details so removing the field does not silently shorten older plans.
-  const endDate = schedule && startDate === schedule.date ? schedule.endDate : startDate;
-  const today = calendarDayKey(new Date());
+  const endDate = schedule?.endDate ?? startDate;
 
   return (
     <form className="bg-card space-y-4 rounded-xl border p-5" onSubmit={(event) => {
@@ -50,18 +48,12 @@ export function ScheduleForm({ date, schedule, onSuccess }: { date: string; sche
     }}>
       <h2 className="pr-10 text-lg font-semibold">{schedule ? "Edit schedule" : "Create a schedule"}</h2>
       {schedule && <input type="hidden" name="id" value={schedule.id} />}
+      <input type="hidden" name="date" value={startDate} />
       <input type="hidden" name="endDate" value={endDate} />
       <fieldset disabled={pending} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="schedule-title">Title</Label>
           <Input id="schedule-title" name="title" defaultValue={schedule?.title} placeholder="What are you planning?" maxLength={SCHEDULE_TITLE_MAX} required />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="schedule-date">Date</Label>
-          <Input id="schedule-date" name="date" type="date" min={schedule && schedule.date < today ? schedule.date : today} value={startDate} required onChange={(event) => {
-            const value = event.target.value;
-            setStartDate(value);
-          }} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
