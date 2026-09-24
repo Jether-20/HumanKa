@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { MainNav } from "@/components/main-nav";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 
 export default async function AppShell({
   children,
@@ -14,7 +13,7 @@ export default async function AppShell({
 }) {
   // Authoritative session check for the protected app shell. Proxy already
   // does an optimistic cookie check; this validates the session for real.
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
   if (!session) {
     redirect("/sign-in");
   }

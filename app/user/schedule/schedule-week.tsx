@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 
 import { Button } from "@/components/ui/button";
 import type { TaskStatus } from "@/generated/prisma/enums";
@@ -11,8 +12,12 @@ import { cn } from "@/lib/utils";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 import { formatScheduleTimeRange, formatWeekRange, shiftWeek, weekDays } from "@/lib/schedule-calendar";
 import { scheduleIncludesDay } from "@/lib/task-lifecycle";
-import { ScheduleForm } from "./schedule-form";
 import { ScheduleCard } from "./schedule-card";
+
+// Download the form and its validation code only when adding or editing.
+const ScheduleForm = dynamic(() => import("./schedule-form").then((module) => module.ScheduleForm), {
+  loading: () => <p role="status" className="text-muted-foreground p-5">Loading schedule form...</p>,
+});
 
 export type ScheduleCalendarItem = {
   id: string;
@@ -45,12 +50,12 @@ export function ScheduleWeek({ start, selectedDate, today, schedules }: {
   }, [isFormOpen]);
   const days = useMemo(() => weekDays(start), [start]);
   const visibleSelected = days.includes(selected) ? selected : selectedDate;
-  const selectedSchedules = schedules.filter((schedule) => scheduleIncludesDay(schedule.date, schedule.endDate, visibleSelected));
   const grouped = useMemo(() => {
     const map = new Map<string, ScheduleCalendarItem[]>();
     for (const day of days) map.set(day, schedules.filter((schedule) => scheduleIncludesDay(schedule.date, schedule.endDate, day)));
     return map;
   }, [days, schedules]);
+  const selectedSchedules = grouped.get(visibleSelected) ?? [];
 
   return (
     <div className="space-y-6">

@@ -36,6 +36,18 @@ and delete.
 - Opening Schedule/Board or changing a task reconciles overdue records. Open
   pages refresh at midnight and when resuming a sleeping tab. Rows are retained.
 
+## Schedule navigation performance
+
+- The Schedule layout streams its loading skeleton while the app shell checks
+  authentication. The page's loading boundary alone cannot cover layout work.
+- The shell and Schedule page share a React-cached session lookup for that
+  server render only. Each new request still validates the session.
+- The add/edit form and its validation code load when the dialog opens.
+  Selecting a day reuses the already grouped week's schedules.
+- Overdue reconciliation still finishes before reading schedules so statuses
+  and history remain consistent. Live database/network latency still affects
+  when the populated calendar arrives; the loading shell is not a timing claim.
+
 ## Database and deployment
 
 Apply the pending migrations together with deployment of this application:
