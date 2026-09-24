@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Info } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -21,6 +22,25 @@ type ProfileUser = {
 };
 
 const tabs = ["Profile", "Security"] as const;
+
+function FieldHelp({ id, label, text }: { id: string; label: string; text: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <span className="relative inline-flex" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" aria-label={`About ${label}`} aria-describedby={id}
+        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={() => setOpen(true)}
+        onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
+        className="text-muted-foreground hover:text-foreground rounded-full p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Info className="size-4" aria-hidden="true" />
+      </button>
+      <span id={id} role="tooltip" hidden={!open}
+        className="bg-popover text-popover-foreground absolute top-full -left-12 z-20 mt-1 w-52 rounded-lg border px-3 py-2 text-xs font-normal shadow-md">
+        {text}
+      </span>
+    </span>
+  );
+}
 
 export function ProfileForm({ user }: { user: ProfileUser }) {
   const router = useRouter();
@@ -182,10 +202,10 @@ export function ProfileForm({ user }: { user: ProfileUser }) {
                   <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/gif" aria-label="Choose avatar" className="hidden"
                     onChange={(event) => { void chooseAvatar(event.target.files?.[0]); event.target.value = ""; }} />
                   <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>{readingImage ? "Preparing avatar…" : "Change avatar"}</Button>
-                  <p className="text-muted-foreground text-xs">JPG, PNG or GIF. Max 2MB. Saved as a still image.</p>
+                  <p className="text-muted-foreground text-xs">JPG, PNG or GIF. Max 2MB.</p>
                 </div>
               </div>
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-6 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label htmlFor="firstName" className="text-sm font-medium">First name</label>
                   <Input id="firstName" name="firstName" autoComplete="given-name" required maxLength={100} value={firstName} onChange={(event) => setFirstName(event.target.value)} className="h-11 rounded-lg" />
@@ -198,22 +218,24 @@ export function ProfileForm({ user }: { user: ProfileUser }) {
                   <label htmlFor="lastName" className="text-sm font-medium">Last name</label>
                   <Input id="lastName" name="lastName" autoComplete="family-name" required maxLength={100} value={lastName} onChange={(event) => setLastName(event.target.value)} className="h-11 rounded-lg" />
                 </div>
-              </div>
-              <div className="grid gap-6 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label htmlFor="birthdate" className="text-sm font-medium">Date of birth</label>
                   <Input id="birthdate" name="birthdate" type="date" autoComplete="bday" required value={birthdate} onChange={(event) => setBirthdate(event.target.value)} className="h-11 rounded-lg" />
                 </div>
                 <div className="space-y-2">
-                  <label htmlFor="username" className="text-sm font-medium">Username</label>
-                  <Input id="username" autoComplete="username" value={user.username} readOnly aria-describedby="username-help" className="h-11 rounded-lg bg-muted/30" />
-                  <p id="username-help" className="text-muted-foreground text-xs">Your username cannot be changed.</p>
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="username" className="text-sm font-medium">Username</label>
+                    <FieldHelp id="username-help" label="username" text="Your username cannot be changed." />
+                  </div>
+                  <Input id="username" autoComplete="username" value={user.username} readOnly aria-describedby="username-help" className="h-11 cursor-not-allowed rounded-lg bg-muted/30 caret-transparent" />
                 </div>
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">Email</label>
-                <Input id="email" type="email" autoComplete="email" value={user.email} readOnly aria-describedby="email-help" className="h-11 rounded-lg bg-muted/30" />
-                <p id="email-help" className="text-muted-foreground text-xs">Your sign-in email cannot be changed here.</p>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1">
+                    <label htmlFor="email" className="text-sm font-medium">Email</label>
+                    <FieldHelp id="email-help" label="email" text="Your sign-in email cannot be changed here." />
+                  </div>
+                  <Input id="email" type="email" autoComplete="email" value={user.email} readOnly aria-describedby="email-help" className="h-11 cursor-not-allowed rounded-lg bg-muted/30 caret-transparent" />
+                </div>
               </div>
               <div className="flex justify-end border-t pt-6"><Button type="submit">{pending ? "Saving…" : "Save changes"}</Button></div>
             </fieldset>

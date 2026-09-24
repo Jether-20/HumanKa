@@ -31,7 +31,7 @@ export default async function AdminLayout({
               Administration
             </span>
           </Link>
-          <ProfileMenu name={session.user.name} email={session.user.email} />
+          <ProfileMenu name={session.user.name} email={session.user.email} image={session.user.image ?? null} />
         </div>
       </header>
       <main className="flex-1">{children}</main>
