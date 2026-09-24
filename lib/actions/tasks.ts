@@ -6,6 +6,9 @@ import { headers } from "next/headers";
 import { prisma } from "@/db/prisma";
 import { TaskStatus } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
+import { calendarDayKey } from "@/lib/calendar";
+import { expireTasks } from "@/lib/task-expiry";
+import { isTaskExpired } from "@/lib/task-lifecycle";
 import {
   archiveTaskSchema,
   createTaskSchema,
@@ -21,6 +24,7 @@ const BOARD_PATH = "/dashboard";
 function revalidateTaskViews() {
   revalidatePath(BOARD_PATH);
   revalidatePath("/user/calendar");
+  revalidatePath("/user/schedule");
 }
 
 /** The transaction client handed to `prisma.$transaction(async (tx) => ...)`. */
@@ -76,7 +80,7 @@ async function nextPosition(
   return (last?.position ?? 0) + 1;
 }
 
-/** The only write path into the log. Nothing anywhere updates or deletes a row. */
+/** Append manual changes to history; the expiry sweep records system changes. */
 async function recordEvents(
   tx: TransactionClient,
   taskId: string,
@@ -123,12 +127,14 @@ export async function createTask(formData: FormData): Promise<ActionResult> {
 
   try {
     await prisma.$transaction(async (tx) => {
+      const date = input.dueDate ?? new Date(`${calendarDayKey(new Date())}T00:00:00.000Z`);
       const task = await tx.task.create({
         data: {
           userId,
           title: input.title,
           notes: input.notes,
-          dueDate: input.dueDate,
+          startDate: date,
+          dueDate: date,
           dueTime: input.dueTime,
           priority: input.priority,
           status: TaskStatus.TODO,
@@ -171,31 +177,35 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
   const { id, status } = parsed.data;
 
   try {
-    const task = await prisma.task.findFirst({
-      where: { id, userId, archivedAt: null },
-      select: { status: true },
-    });
-    if (!task) return MISSING;
+    await expireTasks(new Date(), userId);
+    const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+      const task = await tx.task.findFirst({ where: { id, userId, archivedAt: null } });
+      if (!task) return MISSING;
+      const now = new Date();
+      const endDate = (task.dueDate ?? task.startDate).toISOString().slice(0, 10);
+      if (isTaskExpired(endDate, calendarDayKey(now)) || task.status === TaskStatus.MISSED) {
+        return { ok: false, error: "This task's scheduled dates have ended. Its history is read-only." };
+      }
+      if (task.status === status) return { ok: true };
 
-    // Moving a card to the column it is already in is not a state change, so it
-    // must not leave a row implying one. A log full of no-ops would quietly
-    // distort every number later derived from it.
-    if (task.status === status) return { ok: true };
-
-    await prisma.$transaction(async (tx) => {
-      await tx.task.update({
-        where: { id },
+      // Compare-and-set prevents a concurrent status change or midnight sweep
+      // from being overwritten and keeps the event's previous status truthful.
+      const updated = await tx.task.updateMany({
+        where: { id, userId, archivedAt: null, status: task.status, updatedAt: task.updatedAt },
         data: {
           status,
           position: await nextPosition(tx, userId, status),
-          completedAt: status === TaskStatus.COMPLETED ? new Date() : null,
+          completedAt: status === TaskStatus.COMPLETED ? now : null,
         },
       });
+      if (!updated.count) return { ok: false, error: "This task changed. Refresh and try again." };
 
       await recordEvents(tx, id, userId, [
         { type: "MOVED", payload: { from: task.status, to: status } },
       ]);
+      return { ok: true };
     });
+    if (!result.ok) return result;
   } catch (error) {
     return failed(error);
   }
@@ -219,6 +229,7 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
   const { id, ...input } = parsed.data;
 
   try {
+    await expireTasks(new Date(), userId);
     const task = await prisma.task.findFirst({
       where: { id, userId, archivedAt: null },
       select: {
@@ -228,12 +239,20 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
         dueDate: true,
         dueTime: true,
         priority: true,
+        startDate: true,
+        updatedAt: true,
+        schedule: { select: { id: true } },
       },
     });
     if (!task) return MISSING;
+    if (task.schedule) return { ok: false, error: "Schedule details are managed from Schedule." };
+    if (task.status === TaskStatus.MISSED || (task.dueDate ?? task.startDate).toISOString().slice(0, 10) < calendarDayKey(new Date())) {
+      return { ok: false, error: "Past tasks can only be viewed." };
+    }
     if (task.status === TaskStatus.COMPLETED) {
       return { ok: false, error: "Completed tasks can only be viewed." };
     }
+    input.dueDate ??= task.dueDate ?? task.startDate;
 
     // One event per field that actually moved, so a rename and a pushed
     // deadline stay separately countable instead of collapsing into a single
@@ -283,10 +302,16 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
 
     if (events.length === 0) return { ok: true };
 
-    await prisma.$transaction(async (tx) => {
-      await tx.task.update({ where: { id }, data: input });
+    const saved = await prisma.$transaction(async (tx) => {
+      const updated = await tx.task.updateMany({
+        where: { id, userId, archivedAt: null, status: task.status, updatedAt: task.updatedAt },
+        data: { ...input, startDate: input.dueDate! },
+      });
+      if (!updated.count) return false;
       await recordEvents(tx, id, userId, events);
+      return true;
     });
+    if (!saved) return { ok: false, error: "This task changed. Refresh and try again." };
   } catch (error) {
     return failed(error);
   }
@@ -309,22 +334,27 @@ export async function archiveTask(formData: FormData): Promise<ActionResult> {
   const { id } = parsed.data;
 
   try {
+    await expireTasks(new Date(), userId);
     const task = await prisma.task.findFirst({
       where: { id, userId, archivedAt: null },
-      select: { status: true },
+      select: { status: true, updatedAt: true, schedule: { select: { id: true } } },
     });
     if (!task) return MISSING;
+    if (task.schedule) return { ok: false, error: "Schedules are kept in your schedule history." };
 
-    await prisma.$transaction(async (tx) => {
-      await tx.task.update({
-        where: { id },
+    const saved = await prisma.$transaction(async (tx) => {
+      const updated = await tx.task.updateMany({
+        where: { id, userId, archivedAt: null, status: task.status, updatedAt: task.updatedAt },
         data: { archivedAt: new Date() },
       });
+      if (!updated.count) return false;
 
       await recordEvents(tx, id, userId, [
         { type: "ARCHIVED", payload: { status: task.status } },
       ]);
+      return true;
     });
+    if (!saved) return { ok: false, error: "This task changed. Refresh and try again." };
   } catch (error) {
     return failed(error);
   }

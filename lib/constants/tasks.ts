@@ -23,6 +23,7 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: "To Do",
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed",
+  MISSED: "Missed",
 };
 
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {

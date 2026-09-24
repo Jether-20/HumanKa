@@ -2,10 +2,11 @@ import { prisma } from "@/db/prisma";
 import { TaskStatus } from "@/generated/prisma/enums";
 import type { TaskModel } from "@/generated/prisma/models";
 import { boardDayStart } from "@/lib/board-day";
-import { calendarMonthRange, type CalendarTask } from "@/lib/calendar";
+import { calendarDayKey, calendarMonthRange, type CalendarTask } from "@/lib/calendar";
+import { expireTasks } from "@/lib/task-expiry";
 
-export type BoardTask = TaskModel;
-export type Board = Record<TaskStatus, BoardTask[]>;
+export type BoardTask = TaskModel & { schedule: { id: string; endTime: string | null } | null };
+export type Board = Record<Exclude<TaskStatus, "MISSED">, BoardTask[]>;
 
 /** History survives reopening and archiving; query only the requested month. */
 export async function getCalendarTasks(userId: string, month: string): Promise<CalendarTask[]> {
@@ -45,15 +46,20 @@ export async function getCalendarTasks(userId: string, month: string): Promise<C
  * in the log.
  */
 export async function getBoard(userId: string, now = new Date()): Promise<Board> {
+  await expireTasks(now, userId);
+  const today = new Date(`${calendarDayKey(now)}T00:00:00.000Z`);
   const tasks = await prisma.task.findMany({
     where: {
       userId,
       archivedAt: null,
+      startDate: { lte: today },
+      dueDate: { gte: today },
       OR: [
-        { status: { not: TaskStatus.COMPLETED } },
+        { status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] } },
         { status: TaskStatus.COMPLETED, completedAt: { gte: boardDayStart(now) } },
       ],
     },
+    include: { schedule: { select: { id: true, endTime: true } } },
     orderBy: [
       { priority: "desc" },
       { position: "asc" },
@@ -68,7 +74,7 @@ export async function getBoard(userId: string, now = new Date()): Promise<Board>
   };
 
   for (const task of tasks) {
-    board[task.status].push(task);
+    if (task.status !== TaskStatus.MISSED) board[task.status].push(task);
   }
 
   return board;
@@ -103,10 +109,6 @@ export function formatDueTime(time: string): string {
 
 /** Whole days from today (UTC) to `date`. Negative once the date has passed. */
 export function daysUntilDue(date: Date, now = new Date()): number {
-  const startOfToday = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  );
+  const startOfToday = new Date(`${calendarDayKey(now)}T00:00:00.000Z`).getTime();
   return Math.round((date.getTime() - startOfToday) / 86_400_000);
 }

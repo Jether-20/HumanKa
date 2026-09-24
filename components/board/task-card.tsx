@@ -44,12 +44,15 @@ function dueDateTone(task: BoardTask) {
 
 export function TaskCard({ task }: { task: BoardTask }) {
   const due = dueDateTone(task);
+  const time = task.dueTime
+    ? `${formatDueTime(task.dueTime)}${task.schedule?.endTime ? ` – ${formatDueTime(task.schedule.endTime)}` : ""}`
+    : null;
   const viewer = (
     <TaskViewer
       title={task.title}
       notes={task.notes ?? ""}
       dueDate={task.dueDate ? formatDueDate(task.dueDate) : null}
-      dueTime={task.dueTime ? formatDueTime(task.dueTime) : null}
+      dueTime={time}
       priority={TASK_PRIORITY_LABELS[task.priority]}
       status={TASK_STATUS_LABELS[task.status]}
     />
@@ -94,7 +97,7 @@ export function TaskCard({ task }: { task: BoardTask }) {
             {task.dueTime ? (
               <span className="text-muted-foreground flex items-center gap-1.5">
                 <Clock3 className="size-3.5" />
-                {formatDueTime(task.dueTime)}
+                {time}
               </span>
             ) : null}
           </div>
@@ -107,7 +110,7 @@ export function TaskCard({ task }: { task: BoardTask }) {
         ) : null}
 
         <div className="mt-4 border-t pt-3">
-          {task.status === TaskStatus.COMPLETED ? viewer : (
+          {task.status === TaskStatus.COMPLETED || task.schedule ? viewer : (
             <TaskEditor
               id={task.id}
               title={task.title}

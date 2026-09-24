@@ -6,6 +6,10 @@ export function formatScheduleTime(time: string): string {
   return format(parse(time, "HH:mm", new Date()), "h:mm a");
 }
 
+export function formatScheduleTimeRange(start: string, end: string | null): string {
+  return end ? `${formatScheduleTime(start)} – ${formatScheduleTime(end)}` : formatScheduleTime(start);
+}
+
 export function weekStart(dateKey: string): string {
   const date = new Date(`${dateKey}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
