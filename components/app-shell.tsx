@@ -37,7 +37,7 @@ export default async function AppShell({
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <ProfileMenu name={session.user.name} email={session.user.email} />
+            <ProfileMenu name={session.user.name} email={session.user.email} image={session.user.image ?? null} />
           </div>
         </div>
         <div className="overflow-x-auto border-t px-4 py-2 md:hidden sm:px-6">

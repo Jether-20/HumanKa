@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, LogOut, Settings, UserRound } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,13 +12,15 @@ import { authClient } from "@/lib/auth-client";
 type ProfileMenuProps = {
   name: string | null;
   email: string;
+  image: string | null;
 };
 
-export function ProfileMenu({ name, email }: ProfileMenuProps) {
+export function ProfileMenu({ name, email, image }: ProfileMenuProps) {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -64,9 +67,21 @@ export function ProfileMenu({ name, email }: ProfileMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="rounded-full"
+        className="overflow-hidden rounded-full"
       >
-        <UserRound className="size-5" />
+        {image && image !== failedImage ? (
+          <Image
+            src={image}
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className="size-full object-cover"
+            onError={() => setFailedImage(image)}
+          />
+        ) : (
+          <UserRound className="size-5" />
+        )}
       </Button>
 
       {open ? (
