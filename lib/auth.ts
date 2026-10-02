@@ -77,6 +77,10 @@ export const auth = betterAuth({
         input: false,
         defaultValue: "user",
       },
+      // Written by setTimeZone (lib/actions/user.ts) from the browser, never
+      // taken from sign-up input. Exposed on the session so the app shell can
+      // tell whether it still needs asking for.
+      timeZone: { type: "string", required: false, input: false },
     },
   },
   plugins: [
