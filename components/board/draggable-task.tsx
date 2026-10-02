@@ -8,15 +8,17 @@ export function DraggableTask({
   id,
   status,
   children,
+  disabled = false,
 }: {
   id: string;
   status: string;
   children: ReactNode;
+  disabled?: boolean;
 }) {
   function handleDragStart(event: DragEvent<HTMLElement>) {
     const target = event.target as HTMLElement;
 
-    if (target.closest("a, button, form, input, select, summary, textarea")) {
+    if (disabled || target.closest("a, button, form, input, select, summary, textarea")) {
       event.preventDefault();
       return;
     }
@@ -31,7 +33,7 @@ export function DraggableTask({
 
   return (
     <article
-      draggable
+      draggable={!disabled}
       onDragStart={handleDragStart}
       onDragEnd={(event) => {
         delete event.currentTarget.dataset.dragging;

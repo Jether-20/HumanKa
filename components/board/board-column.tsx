@@ -11,12 +11,16 @@ export function BoardColumn({
   label,
   empty,
   tasks,
+  pending,
+  onMove,
 }: {
   id: string;
   status: TaskStatus;
   label: string;
   empty: string;
   tasks: BoardTask[];
+  pending: boolean;
+  onMove: (id: string, status: TaskStatus) => void;
 }) {
   const headingId = `column-${id}`;
 
@@ -39,10 +43,12 @@ export function BoardColumn({
         status={status}
         empty={empty}
         hasTasks={tasks.length > 0}
+        pending={pending}
+        onMove={onMove}
       >
         {tasks.map((task) => (
           <li key={task.id}>
-            <TaskCard task={task} />
+            <TaskCard task={task} pending={pending} />
           </li>
         ))}
       </TaskDropZone>

@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useTransition, type DragEvent, type ReactNode } from "react";
+import { useState, type DragEvent, type ReactNode } from "react";
 
 import type { TaskStatus } from "@/generated/prisma/enums";
-import { moveTask } from "@/lib/actions/tasks";
 import { TASK_DRAG_TYPE } from "@/lib/task-drag";
 import { cn } from "@/lib/utils";
 
@@ -12,22 +11,25 @@ export function TaskDropZone({
   empty,
   hasTasks,
   children,
+  pending,
+  onMove,
 }: {
   status: TaskStatus;
   empty: string;
   hasTasks: boolean;
   children: ReactNode;
+  pending: boolean;
+  onMove: (id: string, status: TaskStatus) => void;
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
 
   function acceptsTask(event: DragEvent<HTMLDivElement>) {
     return Array.from(event.dataTransfer.types).includes(TASK_DRAG_TYPE);
   }
 
   function handleDragOver(event: DragEvent<HTMLDivElement>) {
-    if (!acceptsTask(event)) return;
+    if (pending || !acceptsTask(event)) return;
 
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -35,7 +37,7 @@ export function TaskDropZone({
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
-    if (!acceptsTask(event)) return;
+    if (pending || !acceptsTask(event)) return;
 
     event.preventDefault();
     setIsDragOver(false);
@@ -48,15 +50,8 @@ export function TaskDropZone({
 
       if (typeof task.id !== "string" || task.status === status) return;
 
-      const formData = new FormData();
-      formData.set("id", task.id);
-      formData.set("status", status);
-
       setError(null);
-      startTransition(async () => {
-        const result = await moveTask(formData);
-        if (!result.ok) setError(result.error);
-      });
+      onMove(task.id, status);
     } catch {
       setError("Could not move that task.");
     }

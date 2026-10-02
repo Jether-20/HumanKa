@@ -13,8 +13,8 @@ import {
   dueDateInputValue,
   formatDueDate,
   formatDueTime,
-  type BoardTask,
-} from "@/lib/tasks";
+} from "@/lib/task-format";
+import type { BoardTask } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -42,7 +42,7 @@ function dueDateTone(task: BoardTask) {
   return { text: stamp, className: "text-muted-foreground" };
 }
 
-export function TaskCard({ task }: { task: BoardTask }) {
+export function TaskCard({ task, pending = false }: { task: BoardTask; pending?: boolean }) {
   const due = dueDateTone(task);
   const time = task.dueTime
     ? `${formatDueTime(task.dueTime)}${task.schedule?.endTime ? ` – ${formatDueTime(task.schedule.endTime)}` : ""}`
@@ -65,7 +65,7 @@ export function TaskCard({ task }: { task: BoardTask }) {
   }[task.priority];
 
   return (
-    <DraggableTask id={task.id} status={task.status}>
+    <DraggableTask id={task.id} status={task.status} disabled={pending}>
       <div
         className={cn(
           "relative z-10 flex w-fit min-w-36 items-center gap-1.5 rounded-tl-xl rounded-tr-[1.75rem] border border-b-0 px-4 py-2 pr-7 text-[0.65rem] font-semibold tracking-wide uppercase after:absolute after:-bottom-px after:right-px after:left-px after:h-px after:bg-card",
@@ -110,7 +110,7 @@ export function TaskCard({ task }: { task: BoardTask }) {
         ) : null}
 
         <div className="mt-4 border-t pt-3">
-          {task.status === TaskStatus.COMPLETED || task.schedule ? viewer : (
+          {pending || task.status === TaskStatus.COMPLETED || task.schedule ? viewer : (
             <TaskEditor
               id={task.id}
               title={task.title}

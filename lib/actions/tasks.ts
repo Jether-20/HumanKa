@@ -176,7 +176,8 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
   const { id, status } = parsed.data;
 
   try {
-    await expireTasks(new Date(), userId);
+    // The transaction rejects expired dates itself. The revalidated board (or
+    // schedule) runs the expiry sweep, so do not sweep every task twice per move.
     const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
       const task = await tx.task.findFirst({ where: { id, userId, archivedAt: null } });
       if (!task) return MISSING;
