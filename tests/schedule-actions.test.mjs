@@ -20,6 +20,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   const events = [];
   const invalidated = new Set();
   let conflict = false;
+  let expirySweeps = 0;
   const prisma = {
     task: {
       async findFirst({ where }) {
@@ -39,7 +40,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   const { moveTask } = typescriptLoader({
     "@/db/prisma": { prisma },
     "@/lib/auth": { auth: { api: { getSession: async () => session } } },
-    "@/lib/task-expiry": { expireTasks: async () => 0 },
+    "@/lib/task-expiry": { expireTasks: async () => { expirySweeps += 1; return 0; } },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath: (path) => invalidated.add(path) },
   })("lib/actions/tasks.ts");
@@ -71,6 +72,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   task.dueDate = new Date("2020-01-01");
   assert.equal((await moveTask(form({ id: task.id, status: "COMPLETED" }))).ok, false);
   assert.equal(events.length, 3);
+  assert.equal(expirySweeps, 0, "moves reject expired dates without a redundant full-user sweep");
 });
 
 test("creating a schedule creates its linked task and initial history atomically", async () => {

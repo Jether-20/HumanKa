@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { BoardColumn } from "@/components/board/board-column";
+import { TaskBoard } from "@/components/board/task-board";
 import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { NewTaskForm } from "@/components/board/new-task-form";
-import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import { getBoard } from "@/lib/tasks";
 import { boardDayStart } from "@/lib/board-day";
@@ -17,7 +16,7 @@ export const metadata: Metadata = {
 export default async function DashboardPage() {
   // The (root) layout already redirects an anonymous visitor, but this page
   // needs the user id rather than just the guarantee of one.
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
   if (!session) redirect("/sign-in");
 
   const now = new Date();
@@ -44,18 +43,7 @@ export default async function DashboardPage() {
         <NewTaskForm />
       </div>
 
-      <div className="mt-8 grid gap-6 overflow-x-auto pb-4 lg:grid-cols-3">
-        {BOARD_COLUMNS.map((column) => (
-          <BoardColumn
-            key={column.status}
-            id={column.status.toLowerCase()}
-            status={column.status}
-            label={column.label}
-            empty={column.empty}
-            tasks={board[column.status]}
-          />
-        ))}
-      </div>
+      <TaskBoard board={board} />
     </div>
   );
 }
