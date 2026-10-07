@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Archive, Check, ChevronDown, Clock3, Flag, Pause, Pencil, Play, Plus, Square, Target, Trash2, Trophy } from "lucide-react";
+import type { Prisma } from "@/generated/prisma/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { mutateGoal } from "@/lib/actions/goals";
+import { calendarDayKey } from "@/lib/calendar";
+import { focusTime, goalCalendarDays, goalProgress, sessionMilliseconds } from "@/lib/goal-progress";
+
+type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
+type View = "active" | "completed" | "archived";
+type Editor = { kind: "goal"; goal?: Goal } | { kind: "title"; operation: string; goalId: string; itemId?: string; title: string; label: string };
+type Confirmation = { operation: string; goalId: string; itemId?: string; title: string; message: string };
+
+function dateLabel(date: Date) {
+  return new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+function timerLabel(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor(seconds / 60 % 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+}
+
+function Modal({ title, children, onClose, pending }: { title: string; children: React.ReactNode; onClose: () => void; pending: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return <dialog ref={ref} aria-labelledby="goal-dialog-title" onCancel={(event) => { event.preventDefault(); if (!pending) onClose(); }} className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border bg-background p-6 text-foreground shadow-xl backdrop:bg-black/40">
+    <h2 id="goal-dialog-title" className="mb-5 text-xl font-semibold">{title}</h2>{children}
+  </dialog>;
+}
+
+export function GoalsWorkspace({ goals, serverNow }: { goals: Goal[]; serverNow: number }) {
+  const router = useRouter();
+  const [view, setView] = useState<View>("active");
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [clock, setClock] = useState({ serverNow, elapsed: 0 });
+  const now = clock.serverNow === serverNow ? serverNow + clock.elapsed : serverNow;
+  const busy = useRef(false);
+  const activeGoal = goals.find((goal) => goal.workSessions.some((session) => !session.endedAt));
+  const activeSession = activeGoal?.workSessions.find((session) => !session.endedAt);
+  useEffect(() => {
+    const start = performance.now();
+    const interval = window.setInterval(() => setClock({ serverNow, elapsed: performance.now() - start }), 1000);
+    return () => window.clearInterval(interval);
+  }, [serverNow]);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { window.clearInterval(interval); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
+  }, [router]);
+
+  function run(operation: string, goalId?: string, itemId?: string, form = new FormData()) {
+    if (busy.current) return;
+    busy.current = true;
+    setError(""); setNotice("");
+    form.set("operation", operation);
+    if (goalId) form.set("goalId", goalId);
+    if (itemId) form.set("itemId", itemId);
+    startTransition(async () => {
+      try {
+        const result = await mutateGoal(form);
+        if (!result.ok) { setError(result.error); return; }
+        setEditor(null); setConfirmation(null);
+        if (operation === "create") setView("active");
+        if (operation === "complete") setView("completed");
+        setNotice(operation === "complete" ? "Goal completed. Your achievement and work history are saved." : "Changes saved.");
+      } catch { setError("Could not connect. Please try again."); }
+      finally { busy.current = false; }
+    });
+  }
+  function openEditor(next: Editor) { setError(""); setEditor(next); }
+  function confirm(next: Confirmation) { setError(""); setConfirmation(next); }
+  const belongs = (goal: Goal, tab: View) => tab === "archived" ? !!goal.archivedAt : !goal.archivedAt && (tab === "completed" ? !!goal.completedAt : !goal.completedAt);
+  const visible = goals.filter((goal) => belongs(goal, view));
+  const activeGoals = goals.filter((goal) => belongs(goal, "active"));
+  const allTasks = activeGoals.flatMap((goal) => goal.milestones.flatMap((m) => m.tasks));
+  const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0);
+
+  return <div className="mx-auto max-w-6xl space-y-7">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div><h1 className="text-2xl font-semibold tracking-tight">Goals</h1><p className="mt-2 text-sm text-muted-foreground">Make a plan. Build momentum. See how far you’ve come.</p></div>
+      <Button onClick={() => openEditor({ kind: "goal" })} disabled={pending}><Plus />New goal</Button>
+    </header>
+    <div className="grid gap-3 sm:grid-cols-3">
+      {[{ icon: Target, label: "Active goals", value: activeGoals.length }, { icon: Check, label: "Active goal tasks completed", value: `${allTasks.filter((task) => task.completedAt).length} / ${allTasks.length}` }, { icon: Clock3, label: "Total focus time", value: focusTime(totalFocus) }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border bg-card p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</div><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
+    </div>
+    {activeGoal && activeSession && <section aria-label="Active work session" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
+      <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{activeSession.runningSince ? "Currently focusing" : "Session paused"}</p><p className="mt-1 font-medium">{activeGoal.title}</p><p className="mt-1 text-xs text-muted-foreground">Your session stays open until you stop it. Paused time is excluded.</p></div>
+      <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-2xl tabular-nums" aria-label="Session duration">{timerLabel(sessionMilliseconds(activeSession, now))}</span><Button variant="outline" disabled={pending} onClick={() => run(activeSession.runningSince ? "pause" : "resume", activeGoal.id, activeSession.id)}>{activeSession.runningSince ? <Pause /> : <Play />}{activeSession.runningSince ? "Pause" : "Resume"}</Button><Button variant="outline" disabled={pending} onClick={() => run("stop", activeGoal.id, activeSession.id)}><Square />Stop</Button></div>
+    </section>}
+    <div className="flex flex-wrap gap-2" aria-label="Goal views">{(["active", "completed", "archived"] as const).map((tab) => <Button key={tab} variant={view === tab ? "default" : "ghost"} aria-pressed={view === tab} onClick={() => setView(tab)}>{tab[0].toUpperCase() + tab.slice(1)} <span className="opacity-70">{goals.filter((goal) => belongs(goal, tab)).length}</span></Button>)}</div>
+    {error && !editor && !confirmation && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+    <p role="status" className="sr-only">{pending ? "Saving changes…" : notice}</p>
+    {!visible.length && <div className="rounded-2xl border border-dashed px-6 py-16 text-center"><Target className="mx-auto mb-4 size-9 text-primary" /><h2 className="font-semibold">{view === "active" ? "What do you want to achieve?" : `No ${view} goals yet`}</h2><p className="mt-2 text-sm text-muted-foreground">{view === "active" ? "Start with a goal, break it into milestones, and take it one task at a time." : view === "completed" ? "Your completed goals and their work history will appear here." : "Archived goals keep their progress and can be restored anytime."}</p>{view === "active" && <Button className="mt-5" onClick={() => openEditor({ kind: "goal" })}><Plus />Create your first goal</Button>}</div>}
+    <div className="space-y-5">{visible.map((goal) => {
+      const progress = goalProgress(goal.milestones, goal.completedAt);
+      const readonly = !!goal.completedAt || !!goal.archivedAt;
+      const focused = goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0);
+      const days = goalCalendarDays(goal.startDate.toISOString(), calendarDayKey(goal.completedAt ?? new Date(now)));
+      const status = goal.completedAt ? "Completed" : goal.startedAt ? "In Progress" : "Not Started";
+      return <article key={goal.id} className="overflow-hidden rounded-2xl border bg-card">
+        <div className="space-y-5 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><div className="mb-2 flex items-center gap-2"><span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">{status}</span>{goal.archivedAt && <span className="text-xs text-muted-foreground">Archived</span>}</div><h2 className="break-words text-xl font-semibold">{goal.title}</h2><p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{goal.description}</p></div>
+            <div className="flex gap-1">{!readonly && <Button variant="ghost" size="icon" title="Edit goal" aria-label={`Edit ${goal.title}`} onClick={() => openEditor({ kind: "goal", goal })} disabled={pending}><Pencil /></Button>}{goal.archivedAt ? <Button size="sm" variant="outline" disabled={pending} onClick={() => run("restore", goal.id)}>Restore</Button> : <Button variant="ghost" size="icon" title="Archive goal" aria-label={`Archive ${goal.title}`} disabled={pending} onClick={() => confirm({ operation: "archive", goalId: goal.id, title: "Archive goal?", message: "Your progress and history will be preserved. Any open session for this goal will be stopped and saved." })}><Archive /></Button>}<Button variant="ghost" size="icon" title="Delete goal" aria-label={`Delete ${goal.title}`} disabled={pending} onClick={() => confirm({ operation: "delete", goalId: goal.id, title: "Delete goal permanently?", message: `“${goal.title}” and all its milestones, tasks, and work sessions will be permanently deleted. This cannot be undone.` })}><Trash2 className="text-destructive" /></Button></div>
+          </div>
+          <div><div className="mb-2 flex justify-between gap-3 text-sm"><span>{progress.completed} of {progress.total} tasks completed <span className="text-muted-foreground">· {progress.remaining} remaining</span></span><span className="font-semibold text-primary">{progress.percent}%</span></div><div role="progressbar" aria-label={`${goal.title} progress`} aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} /></div></div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground"><span className="flex items-center gap-1.5"><Flag className="size-4" />{goal.milestones.length} milestones</span><span className="flex items-center gap-1.5"><Clock3 className="size-4" />{focusTime(focused)} focus time</span><span>{days} {goal.completedAt ? "days taken" : "days elapsed"}</span></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Started: {dateLabel(goal.startDate)}</span>{goal.targetDate && <span>Target: {dateLabel(goal.targetDate)}</span>}{goal.completedAt && <span>Completed: {dateLabel(goal.completedAt)}</span>}<span>Created: {dateLabel(goal.createdAt)}</span></div>
+          {!readonly && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending || !!activeSession} onClick={() => run("start", goal.id)}><Play />Start focus timer</Button><Button size="sm" disabled={pending || !progress.canComplete} title={progress.canComplete ? "Save this completed goal" : "Complete all tasks and mark every milestone complete first"} onClick={() => confirm({ operation: "complete", goalId: goal.id, title: "Complete this goal?", message: "Your completion date, progress, milestones, and focused time will be saved. The goal becomes read-only, and any open session will be stopped." })}><Trophy />Complete goal</Button></div>}
+        </div>
+        <details className="group border-t">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium sm:px-6">Milestones & work sessions<ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
+          <div className="space-y-6 px-5 pb-6 sm:px-6">
+            <section className="space-y-3" aria-label="Milestones">
+              {!goal.milestones.length && <p className="rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">Add your first milestone, then give it a few actionable tasks.</p>}
+              {goal.milestones.map((milestone, index) => <div key={milestone.id} className="rounded-xl border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="min-w-0 break-words font-medium">{milestone.completedAt ? "✓ " : ""}{index + 1}. {milestone.title}</h3><div className="flex items-center gap-1"><span className="mr-2 text-xs text-muted-foreground">{milestone.tasks.filter((task) => task.completedAt).length}/{milestone.tasks.length}</span>{!readonly && <><Button variant="ghost" size="icon" aria-label={`Edit milestone ${milestone.title}`} disabled={pending} onClick={() => openEditor({ kind: "title", operation: "editMilestone", goalId: goal.id, itemId: milestone.id, title: milestone.title, label: "Edit milestone" })}><Pencil /></Button><Button variant="ghost" size="icon" aria-label={`Delete milestone ${milestone.title}`} disabled={pending} onClick={() => confirm({ operation: "deleteMilestone", goalId: goal.id, itemId: milestone.id, title: "Delete milestone?", message: "This milestone and all its tasks will be permanently deleted. Goal progress will be recalculated." })}><Trash2 /></Button></>}</div></div>
+                <ul className="mt-3 space-y-1">{milestone.tasks.map((task) => <li key={task.id} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-muted/40"><label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-2 text-sm"><input type="checkbox" className="size-4 shrink-0 accent-primary" checked={!!task.completedAt} disabled={pending || readonly || !!milestone.completedAt} onChange={(event) => run(event.target.checked ? "checkTask" : "uncheckTask", goal.id, task.id)} /><span className={`break-words ${task.completedAt ? "text-muted-foreground line-through" : ""}`}>{task.title}</span></label>{!readonly && !milestone.completedAt && <div className="flex"><Button size="icon" variant="ghost" disabled={pending} aria-label={`Edit task ${task.title}`} onClick={() => openEditor({ kind: "title", operation: "editTask", goalId: goal.id, itemId: task.id, title: task.title, label: "Edit task" })}><Pencil className="size-3.5" /></Button><Button size="icon" variant="ghost" disabled={pending} aria-label={`Delete task ${task.title}`} onClick={() => confirm({ operation: "deleteTask", goalId: goal.id, itemId: task.id, title: "Delete task?", message: "This task will be permanently deleted. Goal progress will be recalculated." })}><Trash2 className="size-3.5" /></Button></div>}</li>)}</ul>
+                {!readonly && <div className="mt-3 flex flex-wrap gap-2">{!milestone.completedAt && <Button variant="ghost" size="sm" disabled={pending} onClick={() => openEditor({ kind: "title", operation: "addTask", goalId: goal.id, itemId: milestone.id, title: "", label: "Add task" })}><Plus />Add task</Button>}<Button variant="outline" size="sm" disabled={pending || (!milestone.completedAt && (!milestone.tasks.length || milestone.tasks.some((task) => !task.completedAt)))} onClick={() => run(milestone.completedAt ? "reopenMilestone" : "completeMilestone", goal.id, milestone.id)}>{milestone.completedAt ? "Reopen milestone" : "Mark milestone complete"}</Button></div>}
+              </div>)}
+              {!readonly && <Button variant="outline" size="sm" disabled={pending} onClick={() => openEditor({ kind: "title", operation: "addMilestone", goalId: goal.id, title: "", label: "Add milestone" })}><Plus />Add milestone</Button>}
+            </section>
+            <section aria-label="Work sessions"><h3 className="mb-3 text-sm font-semibold">Work sessions <span className="font-normal text-muted-foreground">· {goal.workSessions.length}</span></h3>{!goal.workSessions.length ? <p className="text-sm text-muted-foreground">Start a focus timer to record your first session.</p> : <ul className="max-h-64 divide-y overflow-auto rounded-lg border px-4">{goal.workSessions.map((session) => <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span>{dateLabel(session.startedAt)} <span className="text-xs text-muted-foreground">{new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" }).format(session.startedAt)} · {session.endedAt ? "Saved" : session.runningSince ? "Running" : "Paused"}</span></span><span className="font-mono tabular-nums">{timerLabel(sessionMilliseconds(session, now))}</span></li>)}</ul>}<p className="mt-2 text-xs text-muted-foreground">Dates and session times use Philippine time.</p></section>
+          </div>
+        </details>
+      </article>;
+    })}</div>
+    {editor && <Modal title={editor.kind === "goal" ? editor.goal ? "Edit goal" : "Create a goal" : editor.label} onClose={() => setEditor(null)} pending={pending}>
+      <form onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); if (editor.kind === "goal") run(editor.goal ? "edit" : "create", editor.goal?.id, undefined, form); else run(editor.operation, editor.goalId, editor.itemId, form); }} className="space-y-4">
+        <label className="block space-y-2 text-sm font-medium"><span>Title</span><Input name="title" required maxLength={200} autoFocus defaultValue={editor.kind === "goal" ? editor.goal?.title : editor.title} placeholder={editor.kind === "goal" ? "Become a job-ready software engineer" : "What will you accomplish?"} /></label>
+        {editor.kind === "goal" && <><label className="block space-y-2 text-sm font-medium"><span>Description</span><textarea name="description" required maxLength={10000} rows={4} defaultValue={editor.goal?.description} placeholder="What does success look like for you?" className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="block space-y-2 text-sm font-medium"><span>Start date</span><Input name="startDate" type="date" required defaultValue={editor.goal?.startDate.toISOString().slice(0, 10) ?? calendarDayKey(new Date(now))} /></label><label className="block space-y-2 text-sm font-medium"><span>Target date <span className="font-normal text-muted-foreground">(optional)</span></span><Input name="targetDate" type="date" defaultValue={editor.goal?.targetDate?.toISOString().slice(0, 10) ?? ""} /></label></div></>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={pending} onClick={() => setEditor(null)}>Cancel</Button><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button></div>
+      </form>
+    </Modal>}
+    {confirmation && <Modal title={confirmation.title} onClose={() => setConfirmation(null)} pending={pending}><p className="text-sm text-muted-foreground">{confirmation.message}</p>{error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}<div className="mt-6 flex justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setConfirmation(null)}>Cancel</Button><Button variant={confirmation.operation.startsWith("delete") ? "destructive" : "default"} disabled={pending} onClick={() => run(confirmation.operation, confirmation.goalId, confirmation.itemId)}>{pending ? "Saving…" : confirmation.operation.startsWith("delete") ? "Delete permanently" : confirmation.operation === "archive" ? "Archive goal" : "Complete goal"}</Button></div></Modal>}
+  </div>;
+}

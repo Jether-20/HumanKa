@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { typescriptLoader } from "./helpers/load-typescript.mjs";
+
+const load = typescriptLoader();
+const { goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
+const { goalInputSchema } = load("lib/goal-validation.ts");
+
+test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
+  const milestones = [
+    { completedAt: new Date(), tasks: Array.from({ length: 8 }, () => ({ completedAt: new Date() })) },
+    { completedAt: null, tasks: Array.from({ length: 12 }, () => ({ completedAt: null })) },
+  ];
+  assert.deepEqual(goalProgress(milestones), { total: 20, completed: 8, remaining: 12, percent: 40, canComplete: false });
+  assert.equal(goalProgress([]).percent, 0);
+  assert.equal(goalProgress([]).canComplete, false);
+  assert.equal(goalProgress([{ completedAt: new Date(), tasks: [] }]).canComplete, false);
+  milestones[1].tasks.forEach((task) => task.completedAt = new Date());
+  assert.equal(goalProgress(milestones).percent, 100);
+  assert.equal(goalProgress(milestones).canComplete, false);
+  milestones[1].completedAt = new Date();
+  assert.equal(goalProgress(milestones).canComplete, true);
+  assert.equal(goalProgress(milestones, new Date()).percent, 100);
+});
+
+test("timer excludes pauses, retains subsecond work, and calendar duration matches the example", () => {
+  const start = Date.parse("2026-10-08T00:00:00Z");
+  const running = { elapsedMs: 1500, runningSince: new Date(start) };
+  assert.equal(sessionMilliseconds(running, start + 10_500), 12_000);
+  const paused = { elapsedMs: 12_000, runningSince: null };
+  assert.equal(sessionMilliseconds(paused, start + 60_000), 12_000);
+  assert.equal(sessionMilliseconds({ ...paused, runningSince: new Date(start + 60_000) }, start + 65_000), 17_000);
+  assert.equal(goalCalendarDays("2026-10-08", "2026-12-20"), 73);
+  assert.equal(goalCalendarDays("2026-10-08", "2026-10-08"), 0);
+  assert.equal(focusTime((95 + 130 + 45) * 60_000), "4h 30m");
+});
+
+test("goal validation rejects empty text, invalid calendar dates, and reversed ranges", () => {
+  const valid = { title: "Goal", description: "Description", startDate: "2026-10-08", targetDate: "" };
+  assert.equal(goalInputSchema.safeParse(valid).success, true);
+  for (const patch of [{ title: " " }, { description: " " }, { startDate: "2026-02-30" }, { targetDate: "2026-10-07" }]) {
+    assert.equal(goalInputSchema.safeParse({ ...valid, ...patch }).success, false);
+  }
+});
+
+test("goal actions enforce ownership, completion, immutable history, and timer transitions", async () => {
+  const userId = randomUUID();
+  let session = { user: { id: userId, role: "user" } };
+  const task = { id: randomUUID(), title: "Task", completedAt: null };
+  const milestone = { id: randomUUID(), title: "Milestone", completedAt: null, tasks: [task] };
+  const goal = { id: randomUUID(), userId, title: "Goal", startDate: new Date("2020-01-01"), startedAt: null, archivedAt: null, completedAt: null, milestones: [milestone] };
+  const sessions = [];
+  let locks = 0;
+  const prisma = {
+    async $queryRaw() { locks++; },
+    async $transaction(callback) { return callback(prisma); },
+    goal: {
+      async findFirst({ where }) { return where.userId === userId && where.id === goal.id ? goal : null; },
+      async update({ data }) { Object.assign(goal, data); },
+    },
+    goalMilestone: { async update({ data }) { Object.assign(milestone, data); } },
+    goalTask: { async update({ data }) { Object.assign(task, data); } },
+    goalWorkSession: {
+      async findFirst() { return sessions.find((s) => !s.endedAt) ?? null; },
+      async create({ data }) { sessions.push({ id: randomUUID(), elapsedMs: 0, endedAt: null, ...data }); },
+      async update({ where, data }) { Object.assign(sessions.find((s) => s.id === where.id), data); },
+    },
+  };
+  const { mutateGoal } = typescriptLoader({
+    "@/db/prisma": { prisma }, "@/lib/auth": { auth: { api: { getSession: async () => session } } },
+    "next/headers": { headers: async () => new Headers() }, "next/cache": { revalidatePath() {} },
+  })("lib/actions/goals.ts");
+  const act = (operation, itemId, extra = {}) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ operation, goalId: goal.id, ...(itemId ? { itemId } : {}), ...extra })) form.set(key, value);
+    return mutateGoal(form);
+  };
+  session = null;
+  assert.equal((await act("start")).ok, false);
+  session = { user: { id: randomUUID(), role: "user" } };
+  assert.equal((await act("start")).ok, false);
+  session = { user: { id: userId, role: "admin" } };
+  assert.equal((await act("start")).ok, false);
+  session = { user: { id: userId, role: "user" } };
+  assert.equal((await act("complete")).ok, false);
+  assert.equal((await act("completeMilestone", milestone.id)).ok, false);
+  assert.equal((await act("checkTask", randomUUID())).ok, false);
+  assert.equal((await act("start")).ok, true);
+  assert.ok(goal.startedAt);
+  assert.equal((await act("start")).ok, false);
+  const work = sessions[0];
+  work.runningSince = new Date(Date.now() - 10_000);
+  assert.equal((await act("pause", work.id)).ok, true);
+  const elapsed = work.elapsedMs;
+  assert.ok(elapsed >= 10_000);
+  assert.equal(work.runningSince, null);
+  assert.equal((await act("pause", work.id)).ok, true);
+  assert.equal(work.elapsedMs, elapsed);
+  assert.equal((await act("start")).ok, false);
+  assert.equal((await act("resume", randomUUID())).ok, false);
+  assert.equal((await act("resume", work.id)).ok, true);
+  assert.equal((await act("checkTask", task.id)).ok, true);
+  assert.equal((await act("complete")).ok, false);
+  assert.equal((await act("completeMilestone", milestone.id)).ok, true);
+  assert.equal((await act("uncheckTask", task.id)).ok, false);
+  assert.equal((await act("complete")).ok, true);
+  assert.ok(goal.completedAt);
+  assert.ok(work.endedAt);
+  assert.equal(work.runningSince, null);
+  assert.equal((await act("start")).ok, false);
+  assert.equal((await act("deleteTask", task.id)).ok, false);
+  assert.equal((await act("archive")).ok, true);
+  assert.equal((await act("restore")).ok, true);
+  assert.ok(goal.completedAt);
+  assert.ok(task.completedAt);
+  assert.ok(locks > 0);
+});
+
+test("migration enforces one open session per user and cascades goal deletion", async () => {
+  const db = new PGlite();
+  const user = randomUUID(), goal = randomUUID(), other = randomUUID(), milestone = randomUUID();
+  try {
+    await db.exec('CREATE TABLE "user" (id UUID PRIMARY KEY)');
+    await db.exec(readFileSync(new URL("../prisma/migrations/20261008000000_add_goals/migration.sql", import.meta.url), "utf8"));
+    await db.query('INSERT INTO "user" VALUES ($1)', [user]);
+    for (const id of [goal, other]) await db.query('INSERT INTO goal (id, "userId", title, description, "startDate", "updatedAt") VALUES ($1, $2, \'Goal\', \'Description\', \'2026-10-08\', NOW())', [id, user]);
+    const insertSession = (id, goalId, running) => db.query('INSERT INTO goal_work_session (id, "goalId", "userId", "runningSince") VALUES ($1, $2, $3, $4)', [id, goalId, user, running]);
+    const first = randomUUID();
+    await insertSession(first, goal, null);
+    await assert.rejects(insertSession(randomUUID(), other, new Date()), /unique/);
+    await db.query('UPDATE goal_work_session SET "endedAt" = NOW() WHERE id = $1', [first]);
+    await insertSession(randomUUID(), goal, new Date());
+    await db.query('INSERT INTO goal_milestone (id, "goalId", title) VALUES ($1, $2, \'Milestone\')', [milestone, goal]);
+    await db.query('INSERT INTO goal_task (id, "milestoneId", title) VALUES ($1, $2, \'Task\')', [randomUUID(), milestone]);
+    await db.query('DELETE FROM goal WHERE id = $1', [goal]);
+    for (const table of ["goal_milestone", "goal_task", "goal_work_session"]) assert.equal((await db.query(`SELECT * FROM ${table}`)).rows.length, 0);
+    assert.equal((await db.query('SELECT * FROM goal')).rows.length, 1);
+  } finally { await db.close(); }
+});
+
+test("goal creation, editing, stopping, and archiving preserve the intended lifecycle", async () => {
+  const userId = randomUUID();
+  let goal;
+  const sessions = [];
+  const prisma = {
+    async $queryRaw() {},
+    async $transaction(callback) { return callback(prisma); },
+    goal: {
+      async create({ data }) { goal = { id: randomUUID(), milestones: [], startedAt: null, completedAt: null, archivedAt: null, ...data }; },
+      async findFirst({ where }) { return goal?.id === where.id && goal.userId === where.userId ? goal : null; },
+      async update({ data }) { Object.assign(goal, data); },
+      async delete() { goal = null; },
+    },
+    goalWorkSession: {
+      async findFirst() { return sessions.find((work) => !work.endedAt) ?? null; },
+      async create({ data }) { sessions.push({ id: randomUUID(), elapsedMs: 0, endedAt: null, ...data }); },
+      async update({ where, data }) { Object.assign(sessions.find((work) => work.id === where.id), data); },
+    },
+  };
+  const { mutateGoal } = typescriptLoader({
+    "@/db/prisma": { prisma },
+    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user" } }) } } },
+    "next/headers": { headers: async () => new Headers() },
+    "next/cache": { revalidatePath() {} },
+  })("lib/actions/goals.ts");
+  const act = (operation, extra = {}) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ operation, ...(goal ? { goalId: goal.id } : {}), ...extra })) form.set(key, value);
+    return mutateGoal(form);
+  };
+  const details = { title: " Learn TypeScript ", description: "Build useful software", startDate: "2099-01-01", targetDate: "" };
+  assert.equal((await act("create", { ...details, description: " " })).ok, false);
+  assert.equal(goal, undefined);
+  assert.equal((await act("create", details)).ok, true);
+  assert.equal(goal.title, "Learn TypeScript");
+  assert.equal(goal.targetDate, null);
+  assert.equal(goal.userId, userId);
+  assert.equal((await act("start")).ok, false);
+  assert.equal((await act("edit", { ...details, startDate: "2020-01-01", targetDate: "2030-01-01" })).ok, true);
+  assert.equal(goal.targetDate.toISOString().slice(0, 10), "2030-01-01");
+  assert.equal((await act("start")).ok, true);
+  assert.equal((await act("edit", details)).ok, false);
+  sessions[0].runningSince = new Date(Date.now() - 5000);
+  assert.equal((await act("stop", { itemId: sessions[0].id })).ok, true);
+  assert.ok(sessions[0].endedAt);
+  assert.ok(sessions[0].elapsedMs >= 5000);
+  assert.equal((await act("start")).ok, true);
+  // A stale stop from an older session must not stop the new one.
+  assert.equal((await act("stop", { itemId: sessions[0].id })).ok, false);
+  assert.equal(sessions[1].endedAt, null);
+  assert.equal((await act("archive")).ok, true);
+  assert.ok(goal.archivedAt);
+  assert.ok(sessions[1].endedAt);
+  assert.equal((await act("start")).ok, false);
+  assert.equal((await act("restore")).ok, true);
+  assert.equal(goal.archivedAt, null);
+  assert.equal(sessions.length, 2);
+  assert.equal((await act("delete")).ok, true);
+  assert.equal(goal, null);
+});

@@ -35,6 +35,8 @@ model User {
   tasks           Task[]
   taskEvents      TaskEvent[]
   schedules       Schedule[]
+  goals           Goal[]
+  goalWorkSessions GoalWorkSession[]
 
   @@unique([email])
   @@unique([username])
@@ -190,4 +192,65 @@ enum TaskEventType {
   DUE_TIME_CHANGED
   PRIORITY_CHANGED
   ARCHIVED
+}
+
+model Goal {
+  id          String @id @default(uuid()) @db.Uuid
+  userId      String @db.Uuid
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String @db.VarChar(200)
+  description String
+  startDate   DateTime @db.Date
+  targetDate  DateTime? @db.Date
+  startedAt   DateTime?
+  completedAt DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  milestones  GoalMilestone[]
+  workSessions GoalWorkSession[]
+
+  @@index([userId, createdAt])
+  @@map("goal")
+}
+
+model GoalMilestone {
+  id          String @id @default(uuid()) @db.Uuid
+  goalId      String @db.Uuid
+  goal        Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  title       String @db.VarChar(200)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  tasks       GoalTask[]
+
+  @@index([goalId, createdAt])
+  @@map("goal_milestone")
+}
+
+model GoalTask {
+  id          String @id @default(uuid()) @db.Uuid
+  milestoneId String @db.Uuid
+  milestone   GoalMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  title       String @db.VarChar(200)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([milestoneId, createdAt])
+  @@map("goal_task")
+}
+
+model GoalWorkSession {
+  id          String @id @default(uuid()) @db.Uuid
+  goalId      String @db.Uuid
+  goal        Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  userId      String @db.Uuid
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startedAt   DateTime @default(now())
+  runningSince DateTime?
+  elapsedMs   Float @default(0)
+  endedAt     DateTime?
+
+  // A partial unique index in the migration enforces one open session per user.
+  @@index([goalId, startedAt])
+  @@map("goal_work_session")
 }
