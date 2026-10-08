@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -28,6 +29,7 @@ export function CredentialsSignInForm({
 }) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [verificationUrl, setVerificationUrl] = useState<string | null>(null);
 
   const form = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -36,6 +38,7 @@ export function CredentialsSignInForm({
 
   async function onSubmit(values: SignInValues) {
     setFormError(null);
+    setVerificationUrl(null);
     const isEmail = values.identifier.includes("@");
 
     try {
@@ -50,6 +53,11 @@ export function CredentialsSignInForm({
           });
 
       if (error) {
+        if (error.code === "EMAIL_NOT_VERIFIED") {
+          const params = new URLSearchParams({ callbackUrl: safeRedirectPath(callbackUrl) });
+          if (isEmail) params.set("email", values.identifier);
+          setVerificationUrl(`/verify-email?${params}`);
+        }
         setFormError(
           error.message ?? "Invalid credentials. Please try again."
         );
@@ -105,9 +113,14 @@ export function CredentialsSignInForm({
         />
 
         {formError ? (
-          <p className="text-destructive text-sm" role="alert">
-            {formError}
-          </p>
+          <div className="text-sm" role="alert">
+            <p className="text-destructive">{formError}</p>
+            {verificationUrl && (
+              <Link className="underline underline-offset-4" href={verificationUrl}>
+                Resend verification email
+              </Link>
+            )}
+          </div>
         ) : null}
 
         <Button

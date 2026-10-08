@@ -19,7 +19,7 @@ function revalidateScheduleViews() {
 
 export async function createSchedule(formData: FormData): Promise<ScheduleActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return { ok: false, error: "Your session has expired. Please sign in again." };
+  if (!session?.user.emailVerified) return { ok: false, error: "Your session has expired. Please sign in again." };
   if (session.user.role === "admin") return { ok: false, error: "Schedules are available to user accounts." };
 
   const parsed = createScheduleSchema.safeParse({
@@ -76,7 +76,7 @@ export async function createSchedule(formData: FormData): Promise<ScheduleAction
 
 export async function updateSchedule(formData: FormData): Promise<ScheduleActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return { ok: false, error: "Your session has expired. Please sign in again." };
+  if (!session?.user.emailVerified) return { ok: false, error: "Your session has expired. Please sign in again." };
   if (session.user.role === "admin") return { ok: false, error: "Schedules are available to user accounts." };
   const parsed = updateScheduleSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
@@ -146,7 +146,7 @@ export async function updateSchedule(formData: FormData): Promise<ScheduleAction
 /** Delete from active views by archiving the linked task; preserve all history. */
 export async function deleteSchedule(formData: FormData): Promise<ScheduleActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return { ok: false, error: "Your session has expired. Please sign in again." };
+  if (!session?.user.emailVerified) return { ok: false, error: "Your session has expired. Please sign in again." };
   if (session.user.role === "admin") return { ok: false, error: "Schedules are available to user accounts." };
   const parsed = deleteScheduleSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };

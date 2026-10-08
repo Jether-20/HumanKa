@@ -7,5 +7,6 @@ import { auth } from "@/lib/auth";
 
 // Deduplicate layout/page checks within one render, never across requests.
 export const getSession = cache(async () => {
-  return auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session?.user.emailVerified ? session : null;
 });

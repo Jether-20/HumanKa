@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 // Reachable without a session. Each of these renders its own layout, and those
 // layouts do the authoritative session check: the landing page and the auth
 // pages both send an already-signed-in visitor on to the app.
-const PUBLIC_PAGES = new Set(["/", "/sign-in", "/sign-up"]);
+const PUBLIC_PAGES = new Set(["/", "/sign-in", "/sign-up", "/verify-email"]);
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

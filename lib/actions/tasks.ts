@@ -39,7 +39,7 @@ type TransactionClient = Parameters<
  */
 async function currentUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.id ?? null;
+  return session?.user.emailVerified ? session.user.id : null;
 }
 
 function formString(formData: FormData, key: string): string {

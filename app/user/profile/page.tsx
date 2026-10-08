@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function UserProfilePage() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
+  if (!session?.user.emailVerified) redirect("/sign-in");
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
