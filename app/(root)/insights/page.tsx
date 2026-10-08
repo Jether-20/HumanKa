@@ -17,7 +17,7 @@ const isReady = (insight: Insight): insight is Extract<Insight, { ready: true }>
 
 export default async function InsightsPage() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
+  if (!session?.user.emailVerified) redirect("/sign-in");
 
   const userId = session.user.id;
 

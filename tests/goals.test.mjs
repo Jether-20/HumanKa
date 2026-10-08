@@ -48,7 +48,7 @@ test("goal validation rejects empty text, invalid calendar dates, and reversed r
 
 test("goal actions enforce ownership, completion, immutable history, and timer transitions", async () => {
   const userId = randomUUID();
-  let session = { user: { id: userId, role: "user" } };
+  let session = { user: { id: userId, role: "user", emailVerified: true } };
   const task = { id: randomUUID(), title: "Task", completedAt: null };
   const milestone = { id: randomUUID(), title: "Milestone", completedAt: null, tasks: [task] };
   const goal = { id: randomUUID(), userId, title: "Goal", startDate: new Date("2020-01-01"), startedAt: null, archivedAt: null, completedAt: null, milestones: [milestone] };
@@ -80,11 +80,11 @@ test("goal actions enforce ownership, completion, immutable history, and timer t
   };
   session = null;
   assert.equal((await act("start")).ok, false);
-  session = { user: { id: randomUUID(), role: "user" } };
+  session = { user: { id: randomUUID(), role: "user", emailVerified: true } };
   assert.equal((await act("start")).ok, false);
-  session = { user: { id: userId, role: "admin" } };
+  session = { user: { id: userId, role: "admin", emailVerified: true } };
   assert.equal((await act("start")).ok, false);
-  session = { user: { id: userId, role: "user" } };
+  session = { user: { id: userId, role: "user", emailVerified: true } };
   assert.equal((await act("complete")).ok, false);
   assert.equal((await act("completeMilestone", milestone.id)).ok, false);
   assert.equal((await act("checkTask", randomUUID())).ok, false);
@@ -162,7 +162,7 @@ test("goal creation, editing, stopping, and archiving preserve the intended life
   };
   const { mutateGoal } = typescriptLoader({
     "@/db/prisma": { prisma },
-    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user" } }) } } },
+    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user", emailVerified: true } }) } } },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath() {} },
   })("lib/actions/goals.ts");

@@ -6,11 +6,12 @@ import { typescriptLoader } from "./helpers/load-typescript.mjs";
 // Capture the configured middleware without starting auth or connecting to a DB.
 const load = typescriptLoader({
   "better-auth": { betterAuth: (options) => options },
-  "better-auth/api": { APIError, createAuthMiddleware: (handler) => handler },
+  "better-auth/api": { APIError, createAuthMiddleware: (handler) => handler, getSessionFromCtx: async () => ({ user: { emailVerified: true } }) },
   "better-auth/adapters/prisma": { prismaAdapter: () => ({}) },
   "better-auth/next-js": { nextCookies: () => ({}) },
   "better-auth/plugins/username": { username: () => ({}) },
   "@/db/prisma": { prisma: {} },
+  "@/lib/email": { getEmailDeliveryConfig: () => ({}) },
 });
 const before = load("lib/auth.ts").auth.hooks.before;
 

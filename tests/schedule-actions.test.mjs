@@ -11,7 +11,7 @@ function form(values) {
 
 test("schedule/board status action enforces ownership, records transitions, and preserves completion history", async () => {
   const userId = randomUUID();
-  let session = { user: { id: userId, role: "user" } };
+  let session = { user: { id: userId, role: "user", emailVerified: true } };
   const task = {
     id: randomUUID(), userId, status: "TODO", archivedAt: null, position: 0,
     startDate: new Date("2099-09-24"), dueDate: new Date("2099-09-26"),
@@ -48,10 +48,10 @@ test("schedule/board status action enforces ownership, records transitions, and 
   assert.equal((await moveTask(form({ id: task.id, status: "MISSED" }))).ok, false);
   session = null;
   assert.equal((await moveTask(form({ id: task.id, status: "IN_PROGRESS" }))).ok, false);
-  session = { user: { id: randomUUID(), role: "user" } };
+  session = { user: { id: randomUUID(), role: "user", emailVerified: true } };
   assert.equal((await moveTask(form({ id: task.id, status: "IN_PROGRESS" }))).ok, false);
   assert.equal(events.length, 0);
-  session = { user: { id: userId, role: "user" } };
+  session = { user: { id: userId, role: "user", emailVerified: true } };
 
   assert.equal((await moveTask(form({ id: task.id, status: "IN_PROGRESS" }))).ok, true);
   assert.equal(task.status, "IN_PROGRESS");
@@ -81,7 +81,7 @@ test("creating a schedule creates its linked task and initial history atomically
   const { createSchedule } = typescriptLoader({
     "@/lib/task-expiry": { expireTasks: async () => 0 },
     "@/db/prisma": { prisma: { schedule: { create: async (write) => { writes.push(write); } } } },
-    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user" } }) } } },
+    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user", emailVerified: true } }) } } },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath() {} },
   })("lib/actions/schedules.ts");
@@ -107,7 +107,7 @@ function editableSchedule() {
   };
   const schedule = { id: randomUUID(), userId, date: task.startDate, time: task.dueTime, endTime: "12:00", title: task.title, notes: null, priority: task.priority, task };
   const events = [];
-  let caller = { user: { id: userId, role: "user" } };
+  let caller = { user: { id: userId, role: "user", emailVerified: true } };
   let conflict = false;
   const prisma = {
     schedule: {
@@ -193,7 +193,7 @@ test("ongoing schedules retain their original past start date when edited", asyn
 
 test("schedule edit/delete require a user session and ownership", async () => {
   const f = editableSchedule();
-  for (const caller of [null, { user: { id: f.task.userId, role: "admin" } }, { user: { id: randomUUID(), role: "user" } }]) {
+  for (const caller of [null, { user: { id: f.task.userId, role: "admin", emailVerified: true } }, { user: { id: randomUUID(), role: "user", emailVerified: true } }]) {
     f.setCaller(caller);
     assert.equal((await f.actions.updateSchedule(form(f.values))).ok, false);
     assert.equal((await f.actions.deleteSchedule(form({ id: f.schedule.id }))).ok, false);

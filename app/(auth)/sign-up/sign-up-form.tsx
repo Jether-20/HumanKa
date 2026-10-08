@@ -92,12 +92,10 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
         return;
       }
 
-      // emailAndPassword.autoSignIn is enabled server-side, so the session
-      // cookie is already set — go straight into the app.
-      router.push(safeRedirectPath(callbackUrl));
+      router.push(`/verify-email?${new URLSearchParams({ email: values.email, callbackUrl: safeRedirectPath(callbackUrl) })}`);
       router.refresh();
     } catch {
-      setFormError("Something went wrong. Please try again.");
+      setFormError("Registration could not finish. If your account was created, use Resend verification email below.");
     }
   }
 
@@ -153,9 +151,10 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
             {step === 1 ? <IdentityStep /> : <CredentialsStep />}
 
             {formError ? (
-              <p className="text-destructive text-sm" role="alert">
-                {formError}
-              </p>
+              <div className="text-sm" role="alert">
+                <p className="text-destructive">{formError}</p>
+                <Link className="underline underline-offset-4" href="/verify-email">Resend verification email</Link>
+              </div>
             ) : null}
 
             <Button

@@ -1,11 +1,13 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { username } from "better-auth/plugins/username";
 
 import { prisma } from "@/db/prisma";
 import { signUpSchema } from "@/lib/validators";
+import { getEmailDeliveryConfig } from "@/lib/email";
+import { consumeEmailVerification, EMAIL_VERIFICATION_SECONDS, sendEmailVerification } from "@/lib/email-verification";
 
 // Better Auth validates each sign-in/up request's Origin header against these
 // (CSRF protection). Locally that's BETTER_AUTH_URL (http://localhost:3000). On
@@ -34,6 +36,33 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-up/email" || ctx.path === "/send-verification-email") {
+        // Fail before creating an account when no mail provider is configured.
+        // Better Auth otherwise logs initial delivery failures and returns success.
+        try {
+          getEmailDeliveryConfig();
+        } catch {
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            code: "EMAIL_DELIVERY_UNAVAILABLE",
+            message: "Email verification is temporarily unavailable. Please try again later.",
+          });
+        }
+      }
+      if (ctx.path === "/verify-email") {
+        const verified = await consumeEmailVerification(ctx.query?.token);
+        // Use a fixed local destination; never trust a callback supplied with a token.
+        if (ctx.query?.callbackURL) {
+          throw ctx.redirect(`/verify-email?${verified ? "verified=1" : "error=INVALID_TOKEN"}`);
+        }
+        if (!verified) throw new APIError("BAD_REQUEST", { code: "INVALID_TOKEN", message: "This verification link is invalid, expired, or already used." });
+        return ctx.json({ status: true, user: null });
+      }
+      if (["/update-user", "/change-password", "/change-email", "/delete-user"].includes(ctx.path)) {
+        const session = await getSessionFromCtx(ctx);
+        if (session && !session.user.emailVerified) {
+          throw new APIError("FORBIDDEN", { code: "EMAIL_NOT_VERIFIED", message: "Verify your email before using HumanKa." });
+        }
+      }
       if (ctx.path !== "/update-user") return;
       // Handles are chosen at sign-up and cannot be changed through the API.
       if (ctx.body && ("username" in ctx.body || "displayUsername" in ctx.body)) {
@@ -62,7 +91,30 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    autoSignIn: true,
+    autoSignIn: false,
+    requireEmailVerification: true,
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: false,
+    expiresIn: EMAIL_VERIFICATION_SECONDS,
+    autoSignInAfterVerification: false,
+    sendVerificationEmail: sendEmailVerification,
+  },
+  session: { cookieCache: { enabled: false } },
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => {
+          const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { emailVerified: true } });
+          if (!user?.emailVerified) return false;
+        },
+      },
+    },
+  },
+  rateLimit: {
+    enabled: true,
+    customRules: { "/send-verification-email": { window: 60, max: 3 } },
   },
   user: {
     additionalFields: {

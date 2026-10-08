@@ -13,7 +13,7 @@ export type GoalActionResult = { ok: true } | { ok: false; error: string };
 
 export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return { ok: false, error: "Your session has expired. Please sign in again." };
+  if (!session?.user.emailVerified) return { ok: false, error: "Your session has expired. Please sign in again." };
   if (session.user.role === "admin") return { ok: false, error: "Goals are available to user accounts." };
   const input = Object.fromEntries(form);
   const command = goalCommandSchema.safeParse(input);

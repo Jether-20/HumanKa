@@ -15,7 +15,7 @@ export default async function MarketingLayout({
   // `/` is public, so the proxy waves everyone through and the authoritative
   // check happens here. A signed-in visitor wants the board, not the pitch.
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session) {
+  if (session?.user.emailVerified) {
     redirect(homePathForRole(session.user.role));
   }
 

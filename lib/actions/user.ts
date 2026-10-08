@@ -18,7 +18,7 @@ const MAX_ZONE_LENGTH = 64;
  */
 export async function setTimeZone(timeZone: string): Promise<void> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return;
+  if (!session?.user.emailVerified) return;
 
   if (typeof timeZone !== "string" || timeZone.length > MAX_ZONE_LENGTH) return;
 
