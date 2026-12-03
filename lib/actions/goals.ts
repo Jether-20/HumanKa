@@ -46,11 +46,11 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
         return;
       }
       if (!goalId) throw new GoalError("Choose a goal.");
-      const goal = await tx.goal.findFirst({
-        where: { id: goalId, userId },
-        include: { milestones: { include: { tasks: true } } },
-      });
+      const goal = await tx.goal.findFirst({ where: { id: goalId, userId } });
       if (!goal) throw new GoalError("This goal no longer exists.");
+      // Loaded only by the operations that read them, so timer, edit and archive
+      // actions skip two database round trips. Still inside the locked transaction.
+      const loadMilestones = () => tx.goalMilestone.findMany({ where: { goalId }, include: { tasks: true } });
       const openSession = await tx.goalWorkSession.findFirst({ where: { userId, endedAt: null } });
       async function stopSession() {
         if (openSession && openSession.goalId === goalId) {
@@ -88,7 +88,7 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
         if (!goal!.startedAt) await tx.goal.update({ where: { id: goalId }, data: { startedAt: now } });
       }
       if (operation === "complete") {
-        if (!goalProgress(goal.milestones).canComplete) throw new GoalError("Complete every task and mark every milestone complete first.");
+        if (!goalProgress(await loadMilestones()).canComplete) throw new GoalError("Complete every task and mark every milestone complete first.");
         await stopSession();
         await tx.goal.update({ where: { id: goalId }, data: { completedAt: now, startedAt: goal.startedAt ?? now } });
         return;
@@ -115,7 +115,7 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
         return;
       }
       const taskOperation = ["editTask", "deleteTask", "checkTask", "uncheckTask"].includes(operation);
-      const milestone = goal.milestones.find((m) => taskOperation ? m.tasks.some((t) => t.id === itemId) : m.id === itemId);
+      const milestone = (await loadMilestones()).find((m) => taskOperation ? m.tasks.some((t) => t.id === itemId) : m.id === itemId);
       if (!milestone) throw new GoalError("This milestone or task no longer exists.");
       if (operation === "editMilestone") await tx.goalMilestone.update({ where: { id: milestone.id }, data: { title: title() } });
       else if (operation === "deleteMilestone") await tx.goalMilestone.delete({ where: { id: milestone.id } });
