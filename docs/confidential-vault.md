@@ -11,7 +11,11 @@ sign-in password.
 - Locked: enter the vault password. Five wrong passwords in a row lock unlocking
   for 15 minutes; the counter resets after a correct password.
 - Unlocked: add, edit, search (titles, ignoring case) and delete entries.
-  Content is hidden until "Show" is pressed. The selection is stored as
+  Content is hidden until "Show" is pressed. Links in the content
+  (`http://`, `https://` or `www.` addresses) get an "Open link" button,
+  up to five per entry, that opens a new tab without revealing the content;
+  shown content makes every link clickable. Other schemes such as
+  `javascript:` are never linked (`lib/vault-links.ts`). The selection is stored as
   `?entry=<id>`, like Goals.
 - The vault locks after 15 minutes without a vault request, when "Lock" is
   pressed, or when the user signs out (the unlock is bound to the sign-in
