@@ -37,6 +37,7 @@ model User {
   schedules       Schedule[]
   goals           Goal[]
   goalWorkSessions GoalWorkSession[]
+  vault           Vault?
 
   @@unique([email])
   @@unique([username])
@@ -253,4 +254,37 @@ model GoalWorkSession {
   // A partial unique index in the migration enforces one open session per user.
   @@index([goalId, startedAt])
   @@map("goal_work_session")
+}
+
+/// One password-protected vault per user. Entries are encrypted with a random
+/// data key (DEK) that is stored twice: wrapped by a key derived from the vault
+/// password, and wrapped by the server key so an email reset keeps the entries.
+/// See docs/confidential-vault.md.
+model Vault {
+  userId         String    @id @db.Uuid
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kdfSalt        Bytes
+  /// iv | auth tag | ciphertext, AES-256-GCM.
+  dekByPassword  Bytes
+  dekByServer    Bytes
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  entries        ConfidentialEntry[]
+
+  @@map("vault")
+}
+
+model ConfidentialEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  vault     Vault    @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  /// AES-256-GCM of JSON { title, content } under the vault's data key.
+  payload   Bytes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@map("confidential_entry")
 }
