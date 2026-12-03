@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Poppins } from "next/font/google";
 
 import { Footer } from "@/components/footer";
 import "@/assets/styles/globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Poppins is not a variable font, so each weight the UI uses is loaded
+// explicitly: font-normal, font-medium, font-semibold and font-bold.
+const poppins = Poppins({
+  variable: "--font-poppins",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const appName = process.env.NEXT_PUBLIC_APP_NAME ?? "HumanKa";
@@ -38,7 +36,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="light"
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      className={poppins.variable}
       suppressHydrationWarning
     >
       <head>
