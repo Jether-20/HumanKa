@@ -20,6 +20,29 @@ export function sessionMilliseconds(session: { elapsedMs: number; runningSince: 
   return session.elapsedMs + (session.runningSince ? Math.max(0, now - new Date(session.runningSince).getTime()) : 0);
 }
 
+export type GoalSort = "newest" | "target" | "progress";
+
+type ListedGoal = { title: string; createdAt: Date; targetDate: Date | null; completedAt: Date | null; milestones: MilestoneProgress[] };
+
+/**
+ * The goal list's search and sort. Title search ignores case; ties fall back to
+ * newest first. Goals without a target date sort after those with one.
+ */
+export function filterGoals<G extends ListedGoal>(goals: G[], { query, sort }: { query: string; sort: GoalSort }): G[] {
+  const needle = query.trim().toLowerCase();
+  const listed = needle ? goals.filter((goal) => goal.title.toLowerCase().includes(needle)) : [...goals];
+  const newest = (a: G, b: G) => b.createdAt.getTime() - a.createdAt.getTime();
+  const percent = (goal: G) => goalProgress(goal.milestones, goal.completedAt).percent;
+  return listed.sort((a, b) => {
+    if (sort === "target") {
+      if (a.targetDate && b.targetDate) return a.targetDate.getTime() - b.targetDate.getTime() || newest(a, b);
+      if (a.targetDate || b.targetDate) return a.targetDate ? -1 : 1;
+    }
+    if (sort === "progress") return percent(b) - percent(a) || newest(a, b);
+    return newest(a, b);
+  });
+}
+
 const TIMER_OPERATIONS = ["start", "pause", "resume", "stop"] as const;
 export type TimerOperation = (typeof TIMER_OPERATIONS)[number];
 
