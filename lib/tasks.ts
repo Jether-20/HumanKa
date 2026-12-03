@@ -48,4 +48,18 @@ export async function getBoard(userId: string, now = new Date()): Promise<Board>
   return board;
 }
 
+/** Open tasks on the board for the Manila day containing `day`, e.g. tomorrow's. */
+export async function countOpenTasksForDay(userId: string, day: Date): Promise<number> {
+  const date = new Date(`${calendarDayKey(day)}T00:00:00.000Z`);
+  return prisma.task.count({
+    where: {
+      userId,
+      archivedAt: null,
+      startDate: { lte: date },
+      dueDate: { gte: date },
+      status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] },
+    },
+  });
+}
+
 export { formatDueDate, dueDateInputValue, formatDueTime, daysUntilDue } from "@/lib/task-format";

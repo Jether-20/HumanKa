@@ -6,8 +6,8 @@ import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { NewTaskForm } from "@/components/board/new-task-form";
 import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
-import { getBoard } from "@/lib/tasks";
-import { boardDayStart } from "@/lib/board-day";
+import { countOpenTasksForDay, getBoard } from "@/lib/tasks";
+import { boardDayStart, nextBoardDayStart } from "@/lib/board-day";
 
 export const metadata: Metadata = {
   title: "Board",
@@ -20,30 +20,37 @@ export default async function DashboardPage() {
   if (!session) redirect("/sign-in");
 
   const now = new Date();
-  const board = await getBoard(session.user.id, now);
-  const total = BOARD_COLUMNS.reduce(
-    (count, column) => count + board[column.status].length,
-    0
-  );
+  // Independent queries: run together so the greeting adds no extra wait.
+  const [board, tomorrowCount] = await Promise.all([
+    getBoard(session.user.id, now),
+    countOpenTasksForDay(session.user.id, nextBoardDayStart(now)),
+  ]);
+  const tasks = BOARD_COLUMNS.flatMap((column) => board[column.status]);
+  const total = tasks.length;
+  const scheduled = tasks.filter((task) => task.schedule).length;
 
   return (
     <div className="mx-auto max-w-[90rem]">
       <BoardDayRefresh renderedDay={boardDayStart(now).getTime()} />
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Kanban Board
-          </h1>
-          <p className="text-muted-foreground mt-1 font-mono text-xs">
-            {total === 0
-              ? "no tasks for today"
-              : `${total} ${total === 1 ? "task" : "tasks"} today`}
-          </p>
+      <TaskBoard
+        board={board}
+        greeting={{ firstName: session.user.firstName, serverNow: now.getTime(), tomorrowCount }}
+      >
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Kanban Board
+            </h2>
+            <p className="text-muted-foreground mt-1 font-mono text-xs">
+              {total === 0
+                ? "no tasks for today"
+                : `${total} ${total === 1 ? "task" : "tasks"} today`}
+              {scheduled > 0 ? ` · ${scheduled} from Schedule` : ""}
+            </p>
+          </div>
+          <NewTaskForm />
         </div>
-        <NewTaskForm />
-      </div>
-
-      <TaskBoard board={board} />
+      </TaskBoard>
     </div>
   );
 }
