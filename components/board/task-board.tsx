@@ -2,13 +2,27 @@
 
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { BoardColumn } from "@/components/board/board-column";
+import { DayGreeting } from "@/components/board/day-greeting";
 import type { TaskStatus } from "@/generated/prisma/enums";
 import { moveTask } from "@/lib/actions/tasks";
 import { moveBoardTask } from "@/lib/board-state";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import type { Board } from "@/lib/tasks";
 
-export function TaskBoard({ board }: { board: Board }) {
+/**
+ * The greeting renders here, not in the page, so it reads the same optimistic
+ * board as the columns and its Start button shares the move pipeline.
+ */
+export function TaskBoard({
+  board,
+  greeting,
+  children,
+}: {
+  board: Board;
+  greeting: { firstName: string; serverNow: number; tomorrowCount: number };
+  /** The board heading, placed between the greeting and the columns. */
+  children: React.ReactNode;
+}) {
   const [optimisticBoard, moveOptimistically] = useOptimistic(board, moveBoardTask);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -38,8 +52,10 @@ export function TaskBoard({ board }: { board: Board }) {
   }
 
   return (
-    <div className="mt-8">
-      <p role="status" className="text-muted-foreground min-h-5 text-xs">
+    <div>
+      <DayGreeting board={optimisticBoard} {...greeting} pending={pending} onMove={onMove} />
+      <div className="mt-9">{children}</div>
+      <p role="status" className="text-muted-foreground mt-4 min-h-5 text-xs">
         {pending ? "Saving move…" : ""}
       </p>
       {error ? <p role="alert" className="text-destructive text-sm">{error}</p> : null}
