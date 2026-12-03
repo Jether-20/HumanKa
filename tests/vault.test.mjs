@@ -239,3 +239,16 @@ test("migration links entries to the vault and cascades from the user", async ()
     for (const table of ["vault", "confidential_entry"]) assert.equal((await db.query(`SELECT * FROM ${table}`)).rows.length, 0);
   } finally { await db.close(); }
 });
+
+test("entry content links are detected safely for Open link buttons", () => {
+  const { findLinks, splitLinks } = typescriptLoader()("lib/vault-links.ts");
+  assert.deepEqual(findLinks("https://bit.ly/4AspwmG"), ["https://bit.ly/4AspwmG"]);
+  assert.deepEqual(findLinks("Read it (https://example.com/a_(b)), then www.example.org/x."), ["https://example.com/a_(b)", "https://www.example.org/x"]);
+  assert.deepEqual(findLinks("Same https://a.com/x and https://a.com/x again"), ["https://a.com/x"]);
+  assert.deepEqual(findLinks("PIN 1234, no links here. javascript:alert(1) ftp://host/file"), []);
+  assert.deepEqual(findLinks("http://"), []);
+  const content = "See https://a.com/x, ok";
+  const parts = splitLinks(content);
+  assert.equal(parts.map((part) => part.text).join(""), content);
+  assert.deepEqual(parts, [{ text: "See " }, { text: "https://a.com/x", href: "https://a.com/x" }, { text: ", ok" }]);
+});

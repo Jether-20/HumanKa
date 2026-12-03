@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateVault } from "@/lib/actions/vault";
 import type { VaultEntry } from "@/lib/vault";
+import { findLinks, splitLinks } from "@/lib/vault-links";
 
 type Props = {
   state: "setup" | "locked" | "unlocked";
@@ -16,6 +17,9 @@ type Props = {
   remainingMs: number;
   lockedMinutes: number;
 };
+
+/** Open-link buttons shown per entry; any further links are clickable once shown. */
+const MAX_LINK_BUTTONS = 5;
 
 /** A touch restarts the server's idle window at most once a minute. */
 const TOUCH_INTERVAL_MS = 60_000;
@@ -159,6 +163,7 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
   const requested = searchParams.get("entry");
   const selected = listed.find((entry) => entry.id === requested) ?? listed[0];
   const showDetailOnMobile = !!requested && selected?.id === requested;
+  const links = selected ? findLinks(selected.content) : [];
   function select(entryId: string | null) {
     setRevealed(null);
     const params = new URLSearchParams(searchParams.toString());
@@ -229,13 +234,25 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
                 </div>
                 <div className="rounded-xl border bg-muted/30 p-4">
                   {revealed === selected.id
-                    ? <p className="whitespace-pre-wrap break-words font-mono text-sm">{selected.content}</p>
+                    ? <p className="whitespace-pre-wrap break-words font-mono text-sm">
+                        {splitLinks(selected.content).map((part, index) => "href" in part
+                          ? <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:opacity-80">{part.text}</a>
+                          : part.text)}
+                      </p>
                     : <p className="select-none text-sm tracking-widest text-muted-foreground" aria-label="Hidden content">••••••••••••</p>}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Button variant="outline" size="sm" onClick={() => setRevealed(revealed === selected.id ? null : selected.id)}>
-                    {revealed === selected.id ? <><EyeOff />Hide</> : <><Eye />Show</>}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setRevealed(revealed === selected.id ? null : selected.id)}>
+                      {revealed === selected.id ? <><EyeOff />Hide</> : <><Eye />Show</>}
+                    </Button>
+                    {/* Opens in a new tab without revealing the content on screen. */}
+                    {links.slice(0, MAX_LINK_BUTTONS).map((link, index) => (
+                      <Button key={link} asChild size="sm">
+                        <a href={link} target="_blank" rel="noopener noreferrer"><ExternalLink />{links.length === 1 ? "Open link" : `Open link ${index + 1}`}</a>
+                      </Button>
+                    ))}
+                  </div>
                   <p className="text-xs text-muted-foreground">Created {dateLabel(selected.createdAt)} · Updated {dateLabel(selected.updatedAt)}</p>
                 </div>
               </article>
