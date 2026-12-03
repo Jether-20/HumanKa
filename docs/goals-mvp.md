@@ -41,3 +41,18 @@ ownership, timer accounting, immutable completion history, and database constrai
   an additional lifecycle regression (6 Goals tests total).
 - ESLint passed for the changed TypeScript files.
 - Browser interaction and visual checks have not been performed in this session.
+
+## Timer response
+
+Start, pause, resume, and stop render immediately through React `useOptimistic`
+(`applyGoalTimer` in `lib/goal-progress.ts`), using the server-aligned page clock.
+The Server Action still authenticates, locks, and records server timestamps; its
+revalidated page replaces the projection, and a rejected or failed save rolls it
+back with an error. The optimistic start time can differ from the saved one by
+the request latency, so the timer may correct itself by about a second.
+
+The action loads milestones and tasks only for operations that read them
+(completion and milestone/task edits), so timer, edit, and archive actions skip
+two sequential database round trips. Production functions run in `sin1`
+(`vercel.json`), next to the Neon database in `ap-southeast-1`, so sequential
+queries no longer depend on a distant default function region.

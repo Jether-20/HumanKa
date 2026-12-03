@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Check, ChevronDown, Clock3, Flag, Pause, Pencil, Play, Plus, Square, Target, Trash2, Trophy } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
-import { focusTime, goalCalendarDays, goalProgress, sessionMilliseconds } from "@/lib/goal-progress";
+import { applyGoalTimer, focusTime, goalCalendarDays, goalProgress, isTimerOperation, sessionMilliseconds } from "@/lib/goal-progress";
 
 type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
 type View = "active" | "completed" | "archived";
@@ -35,8 +35,11 @@ function Modal({ title, children, onClose, pending }: { title: string; children:
   </dialog>;
 }
 
-export function GoalsWorkspace({ goals, serverNow }: { goals: Goal[]; serverNow: number }) {
+export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[]; serverNow: number }) {
   const router = useRouter();
+  // Timer clicks render immediately; the revalidated server page replaces this
+  // projection, and a failed save rolls it back when the transition ends.
+  const [goals, applyTimer] = useOptimistic(serverGoals, applyGoalTimer<Goal>);
   const [view, setView] = useState<View>("active");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -46,10 +49,12 @@ export function GoalsWorkspace({ goals, serverNow }: { goals: Goal[]; serverNow:
   const [clock, setClock] = useState({ serverNow, elapsed: 0 });
   const now = clock.serverNow === serverNow ? serverNow + clock.elapsed : serverNow;
   const busy = useRef(false);
+  const clockStart = useRef(0);
   const activeGoal = goals.find((goal) => goal.workSessions.some((session) => !session.endedAt));
   const activeSession = activeGoal?.workSessions.find((session) => !session.endedAt);
   useEffect(() => {
     const start = performance.now();
+    clockStart.current = start;
     const interval = window.setInterval(() => setClock({ serverNow, elapsed: performance.now() - start }), 1000);
     return () => window.clearInterval(interval);
   }, [serverNow]);
@@ -69,6 +74,8 @@ export function GoalsWorkspace({ goals, serverNow }: { goals: Goal[]; serverNow:
     if (goalId) form.set("goalId", goalId);
     if (itemId) form.set("itemId", itemId);
     startTransition(async () => {
+      // Server-aligned click time; the server's own timestamp replaces it on confirmation.
+      if (goalId && isTimerOperation(operation)) applyTimer({ operation, goalId, now: new Date(serverNow + performance.now() - clockStart.current) });
       try {
         const result = await mutateGoal(form);
         if (!result.ok) { setError(result.error); return; }

@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
-const { goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
+const { applyGoalTimer, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
 const { goalInputSchema } = load("lib/goal-validation.ts");
 
 test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
@@ -38,6 +38,39 @@ test("timer excludes pauses, retains subsecond work, and calendar duration match
   assert.equal(focusTime((95 + 130 + 45) * 60_000), "4h 30m");
 });
 
+test("optimistic timer projection mirrors server transitions without mutating server props", () => {
+  const t0 = new Date("2026-12-03T01:00:00Z");
+  const at = (seconds) => new Date(t0.getTime() + seconds * 1000);
+  const goals = [
+    { id: "a", userId: "u", startedAt: null, workSessions: [] },
+    { id: "b", userId: "u", startedAt: null, workSessions: [] },
+  ];
+  const original = structuredClone(goals);
+
+  const started = applyGoalTimer(goals, { operation: "start", goalId: "a", now: t0 });
+  assert.deepEqual(goals, original);
+  assert.equal(started[0].startedAt, t0);
+  assert.deepEqual(started[0].workSessions[0], { id: "optimistic-a", goalId: "a", userId: "u", startedAt: t0, runningSince: t0, elapsedMs: 0, endedAt: null });
+  assert.equal(started[1], goals[1]);
+  // One open session per user, as the database index enforces.
+  assert.equal(applyGoalTimer(started, { operation: "start", goalId: "b", now: at(1) }), started);
+
+  const paused = applyGoalTimer(started, { operation: "pause", goalId: "a", now: at(10) });
+  assert.equal(paused[0].workSessions[0].elapsedMs, 10_000);
+  assert.equal(paused[0].workSessions[0].runningSince, null);
+  assert.equal(applyGoalTimer(paused, { operation: "pause", goalId: "a", now: at(20) }), paused);
+  assert.equal(applyGoalTimer(paused, { operation: "pause", goalId: "b", now: at(20) }), paused);
+
+  const resumed = applyGoalTimer(paused, { operation: "resume", goalId: "a", now: at(30) });
+  assert.equal(resumed[0].workSessions[0].runningSince.getTime(), at(30).getTime());
+  assert.equal(applyGoalTimer(resumed, { operation: "resume", goalId: "a", now: at(31) }), resumed);
+
+  const stopped = applyGoalTimer(resumed, { operation: "stop", goalId: "a", now: at(35) });
+  assert.deepEqual(stopped[0].workSessions[0], { ...resumed[0].workSessions[0], elapsedMs: 15_000, runningSince: null, endedAt: at(35) });
+  assert.equal(applyGoalTimer(stopped, { operation: "stop", goalId: "a", now: at(40) }), stopped);
+  assert.equal(stopped[0].startedAt, t0);
+});
+
 test("goal validation rejects empty text, invalid calendar dates, and reversed ranges", () => {
   const valid = { title: "Goal", description: "Description", startDate: "2026-10-08", targetDate: "" };
   assert.equal(goalInputSchema.safeParse(valid).success, true);
@@ -61,7 +94,10 @@ test("goal actions enforce ownership, completion, immutable history, and timer t
       async findFirst({ where }) { return where.userId === userId && where.id === goal.id ? goal : null; },
       async update({ data }) { Object.assign(goal, data); },
     },
-    goalMilestone: { async update({ data }) { Object.assign(milestone, data); } },
+    goalMilestone: {
+      async findMany({ where }) { return where.goalId === goal.id ? goal.milestones : []; },
+      async update({ data }) { Object.assign(milestone, data); },
+    },
     goalTask: { async update({ data }) { Object.assign(task, data); } },
     goalWorkSession: {
       async findFirst() { return sessions.find((s) => !s.endedAt) ?? null; },
