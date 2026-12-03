@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
-const { applyGoalTimer, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
+const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
 const { goalInputSchema } = load("lib/goal-validation.ts");
 
 test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
@@ -36,6 +36,26 @@ test("timer excludes pauses, retains subsecond work, and calendar duration match
   assert.equal(goalCalendarDays("2026-10-08", "2026-12-20"), 73);
   assert.equal(goalCalendarDays("2026-10-08", "2026-10-08"), 0);
   assert.equal(focusTime((95 + 130 + 45) * 60_000), "4h 30m");
+});
+
+test("goal list search ignores case and sorts by newest, target date, or progress", () => {
+  const day = (n) => new Date(Date.UTC(2026, 10, n));
+  const tasks = (done, total) => [{ completedAt: null, tasks: Array.from({ length: total }, (_, i) => ({ completedAt: i < done ? day(1) : null })) }];
+  const goals = [
+    { id: "old", title: "Read 12 books", createdAt: day(1), targetDate: null, completedAt: null, milestones: tasks(1, 4) },
+    { id: "mid", title: "Learn TypeScript", createdAt: day(2), targetDate: day(30), completedAt: null, milestones: tasks(3, 4) },
+    { id: "new", title: "Launch portfolio", createdAt: day(3), targetDate: day(20), completedAt: null, milestones: [] },
+    { id: "dated", title: "Run a 10K", createdAt: day(4), targetDate: day(20), completedAt: null, milestones: tasks(1, 4) },
+  ];
+  const ids = (list) => list.map((goal) => goal.id);
+  const original = ids(goals);
+  assert.deepEqual(ids(filterGoals(goals, { query: "", sort: "newest" })), ["dated", "new", "mid", "old"]);
+  // Same target date: newest first. No target date: last.
+  assert.deepEqual(ids(filterGoals(goals, { query: "", sort: "target" })), ["dated", "new", "mid", "old"]);
+  assert.deepEqual(ids(filterGoals(goals, { query: "", sort: "progress" })), ["mid", "dated", "old", "new"]);
+  assert.deepEqual(ids(filterGoals(goals, { query: "  TYPESCRIPT ", sort: "newest" })), ["mid"]);
+  assert.deepEqual(filterGoals(goals, { query: "nothing", sort: "newest" }), []);
+  assert.deepEqual(ids(goals), original);
 });
 
 test("optimistic timer projection mirrors server transitions without mutating server props", () => {
