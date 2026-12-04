@@ -98,6 +98,9 @@ export async function updateSchedule(formData: FormData): Promise<ScheduleAction
       if (task.status === "MISSED" || originalEnd < today) {
         return { ok: false, error: "Past schedules can only be viewed or deleted." };
       }
+      if (task.status === "COMPLETED") {
+        return { ok: false, error: "Completed schedules can only be viewed or deleted." };
+      }
       const { title, notes, date, endDate, time, endTime, priority, status } = parsed.data;
       if ((date !== originalStart && date < today) || endDate < today) {
         return { ok: false, error: "Choose dates from today onwards, or keep the original start date." };

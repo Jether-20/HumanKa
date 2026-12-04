@@ -153,9 +153,12 @@ test("editing synchronizes every schedule field with its board task and logs cha
   const completedAt = f.task.completedAt;
   assert.ok(completedAt instanceof Date);
   assert.deepEqual(f.events.map((event) => event.type).sort(), ["RENAMED", "NOTES_CHANGED", "DUE_DATE_CHANGED", "DUE_TIME_CHANGED", "PRIORITY_CHANGED", "MOVED"].sort());
-  assert.equal((await f.actions.updateSchedule(form(values))).ok, true);
+  // Once completed, the schedule is read-only: further edits are rejected unchanged.
+  assert.equal((await f.actions.updateSchedule(form({ ...values, title: "Renamed completed schedule" }))).ok, false);
+  assert.equal((await f.actions.updateSchedule(form({ ...values, status: "TODO" }))).ok, false);
+  assert.equal(f.task.title, "Updated");
+  assert.equal(f.task.status, "COMPLETED");
   assert.equal(f.events.length, 6);
-  assert.equal((await f.actions.updateSchedule(form({ ...values, title: "Renamed completed schedule" }))).ok, true);
   assert.equal(f.task.completedAt.getTime(), completedAt.getTime());
 });
 
