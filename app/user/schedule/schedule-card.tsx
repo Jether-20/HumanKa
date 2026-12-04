@@ -24,7 +24,8 @@ export function ScheduleCard({ schedule, today, onEdit }: {
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const editable = schedule.endDate >= today && schedule.status !== "MISSED" && !schedule.archived;
+  const completed = schedule.status === "COMPLETED";
+  const editable = schedule.endDate >= today && schedule.status !== "MISSED" && !completed && !schedule.archived;
 
   return (
     <li className="bg-card rounded-xl border p-5">
@@ -43,7 +44,9 @@ export function ScheduleCard({ schedule, today, onEdit }: {
           <Flag className="size-3" />{TASK_PRIORITY_LABELS[schedule.priority]}
         </span>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={!editable || pending} onClick={onEdit} aria-label={`Edit ${schedule.title}`} title={!editable ? "Past schedules are read-only" : undefined}>
+          <Button type="button" variant="outline" size="sm" disabled={!editable || pending} onClick={onEdit}
+            // Keep pointer events on a disabled Edit so hover shows the not-allowed cursor and the read-only tooltip.
+            className="disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-background disabled:hover:text-foreground" aria-label={`Edit ${schedule.title}`} title={!editable ? (completed ? "Completed schedules are read-only" : "Past schedules are read-only") : undefined}>
             <Pencil className="size-3.5" />Edit
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={pending} aria-label={`Delete ${schedule.title}`}

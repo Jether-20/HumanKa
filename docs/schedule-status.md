@@ -8,7 +8,8 @@ task. Schedule details remain read-only on board cards.
 
 Delete archives the linked task and removes the schedule from Schedule and
 Kanban. It retains both records, completion
-history, and an ARCHIVED event. Past/MISSED schedules are read-only but can be
+history, and an ARCHIVED event. Past/MISSED and Completed schedules are
+read-only in Schedule (Edit is disabled and the action rejects them) but can be
 deleted from these views. No additional database migration is needed for edit
 and delete.
 
