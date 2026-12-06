@@ -12,11 +12,13 @@ export function Hero() {
       <div className="mx-auto max-w-4xl text-center">
         <Eyebrow className="justify-center">Goals · Tasks · Planning</Eyebrow>
         <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">
-          Turn your goals into things you actually get done.
+          <span className="block">Less planning.</span>
+          <span className="block">More <span className="text-primary">“human ka.”</span></span>
         </h1>
         <p className="text-muted-foreground mx-auto mt-7 max-w-2xl text-lg leading-relaxed sm:text-xl">
-          HumanKa brings your goals, tasks, and plans into one clear system—so
-          you always know what matters now and what to do next.
+          You’re not lazy, you’re just overwhelmed. HumanKa breaks your goals
+          into small, clear steps, so starting feels easy and finishing feels
+          natural.
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg"><Link href="/sign-up">Start planning</Link></Button>
