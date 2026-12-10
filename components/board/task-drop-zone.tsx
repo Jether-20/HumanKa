@@ -6,18 +6,20 @@ import type { TaskStatus } from "@/generated/prisma/enums";
 import { TASK_DRAG_TYPE } from "@/lib/task-drag";
 import { cn } from "@/lib/utils";
 
+/**
+ * The whole column accepts drops, header included, so a card can land anywhere
+ * inside it. The column supplies its own look through `className`.
+ */
 export function TaskDropZone({
   status,
-  empty,
-  hasTasks,
   children,
+  className,
   pending,
   onMove,
 }: {
   status: TaskStatus;
-  empty: string;
-  hasTasks: boolean;
   children: ReactNode;
+  className?: string;
   pending: boolean;
   onMove: (id: string, status: TaskStatus) => void;
 }) {
@@ -61,21 +63,17 @@ export function TaskDropZone({
     <div
       aria-busy={pending}
       onDragOver={handleDragOver}
-      onDragLeave={() => setIsDragOver(false)}
+      onDragLeave={(event) => {
+        // Moving between children fires dragleave on the parent; only a real exit clears it.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragOver(false);
+      }}
       onDrop={handleDrop}
-      className={cn(
-        "bg-card/40 min-h-80 flex-1 rounded-tr-xl rounded-b-xl border p-3 transition-colors",
-        isDragOver && "border-primary bg-primary/5"
-      )}
+      className={cn(className, "transition-colors", isDragOver && "border-primary bg-primary/5")}
     >
-      {hasTasks ? <ol className="grid gap-4">{children}</ol> : (
-        <p className="text-muted-foreground p-2 text-sm leading-relaxed">
-          {empty}
-        </p>
-      )}
+      {children}
 
       {error ? (
-        <p className="text-destructive mt-3 text-xs" role="alert">
+        <p className="text-destructive px-3 pb-3 text-xs" role="alert">
           {error}
         </p>
       ) : null}

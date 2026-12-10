@@ -5,12 +5,12 @@ export const BOARD_COLUMNS = [
   {
     status: TaskStatus.TODO,
     label: "To Do",
-    empty: "Nothing queued. Add a task to start the log.",
+    empty: "Nothing queued yet.",
   },
   {
     status: TaskStatus.IN_PROGRESS,
     label: "In Progress",
-    empty: "Nothing started yet.",
+    empty: "Drag a task here to start",
   },
   {
     status: TaskStatus.COMPLETED,

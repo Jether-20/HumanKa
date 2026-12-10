@@ -1,11 +1,7 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
-import {
-  useActionState,
-  useState,
-  type ReactNode,
-} from "react";
+import { Loader2, Pencil, X } from "lucide-react";
+import { useActionState, useId, useRef, useState } from "react";
 
 import {
   TaskFields,
@@ -18,17 +14,23 @@ import {
   type ActionResult,
 } from "@/lib/actions/tasks";
 
+/**
+ * A pencil button that opens the edit form in a dialog. The form mounts only
+ * while open, so each opening starts from the card's current values.
+ */
 export function TaskEditor({
   id,
   title,
   defaults,
-  secondaryAction,
+  triggerClassName,
 }: {
   id: string;
   title: string;
   defaults: TaskFieldDefaults;
-  secondaryAction?: ReactNode;
+  triggerClassName?: string;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [open, setOpen] = useState(false);
 
   const [saveState, saveAction, saving] = useActionState<
@@ -36,7 +38,7 @@ export function TaskEditor({
     FormData
   >(async (_previous, formData) => {
     const result = await updateTask(formData);
-    if (result.ok) setOpen(false);
+    if (result.ok) dialogRef.current?.close();
     return result;
   }, null);
 
@@ -50,64 +52,85 @@ export function TaskEditor({
   ) as { ok: false; error: string } | undefined;
 
   return (
-    <div>
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs font-medium"
-          aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
-        >
-          Edit <span aria-hidden>{open ? "×" : "+"}</span>
-        </button>
-        {secondaryAction}
-      </div>
+    <>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className={triggerClassName}
+        aria-label={`Edit ${title}`}
+        title="Edit"
+        onClick={() => {
+          setOpen(true);
+          dialogRef.current?.showModal();
+        }}
+      >
+        <Pencil className="size-3.5" />
+      </Button>
 
-      {/* One form, two actions: Save posts it to updateTask, and the archive
-          button overrides the target with formAction. Nesting a second <form>
-          for the archive would be invalid markup. */}
-      {open ? <form action={saveAction} className="mt-4">
-        <input type="hidden" name="id" value={id} />
-        <TaskFields defaults={defaults} />
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        onClose={() => setOpen(false)}
+        className="bg-card text-card-foreground m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
+      >
+        <div className="p-5">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 id={titleId} className="text-lg font-semibold">Edit task</h2>
+            <form method="dialog">
+              <Button type="submit" size="icon" variant="ghost" className="size-8" aria-label="Close">
+                <X className="size-4" />
+              </Button>
+            </form>
+          </div>
 
-        {error ? (
-          <p className="text-destructive mt-4 text-sm" role="alert">
-            {error.error}
-          </p>
-        ) : null}
+          {/* One form, two actions: Save posts it to updateTask, and the archive
+              button overrides the target with formAction. Nesting a second <form>
+              for the archive would be invalid markup. */}
+          {open ? <form action={saveAction}>
+            <input type="hidden" name="id" value={id} />
+            <TaskFields defaults={defaults} />
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={saving || archiving}>
-            {saving ? <Loader2 className="animate-spin" /> : null}
-            Save
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            variant="ghost"
-            formAction={archiveAction}
-            disabled={saving || archiving}
-            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-            onClick={(event) => {
-              // There is no way to bring a task back from the board yet, so ask
-              // first. Without JavaScript the form still posts and archives,
-              // which is the safe outcome either way: the row and its whole
-              // history stay in the database.
-              if (!window.confirm(`Archive "${title}"?`)) {
-                event.preventDefault();
-              }
-            }}
-          >
-            {archiving ? <Loader2 className="animate-spin" /> : null}
-            Archive
-          </Button>
+            {error ? (
+              <p className="text-destructive mt-4 text-sm" role="alert">
+                {error.error}
+              </p>
+            ) : null}
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Button type="submit" size="sm" disabled={saving || archiving}>
+                {saving ? <Loader2 className="animate-spin" /> : null}
+                Save
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                variant="ghost"
+                formAction={archiveAction}
+                disabled={saving || archiving}
+                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={(event) => {
+                  // There is no way to bring a task back from the board yet, so ask
+                  // first. Without JavaScript the form still posts and archives,
+                  // which is the safe outcome either way: the row and its whole
+                  // history stay in the database.
+                  if (!window.confirm(`Archive "${title}"?`)) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                {archiving ? <Loader2 className="animate-spin" /> : null}
+                Archive
+              </Button>
+            </div>
+
+            <p className="text-muted-foreground mt-3 text-xs">
+              Archiving takes the card off the board. Nothing is deleted — the task
+              and its events stay in the log.
+            </p>
+          </form> : null}
         </div>
-
-        <p className="text-muted-foreground mt-3 text-xs">
-          Archiving takes the card off the board. Nothing is deleted — the task
-          and its events stay in the log.
-        </p>
-      </form> : null}
-    </div>
+      </dialog>
+    </>
   );
 }
