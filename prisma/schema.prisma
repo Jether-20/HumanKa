@@ -37,6 +37,7 @@ model User {
   schedules       Schedule[]
   goals           Goal[]
   goalWorkSessions GoalWorkSession[]
+  focusYearGoals  FocusYearGoal[]
   vault           Vault?
 
   @@unique([email])
@@ -254,6 +255,18 @@ model GoalWorkSession {
   // A partial unique index in the migration enforces one open session per user.
   @@index([goalId, startedAt])
   @@map("goal_work_session")
+}
+
+/// A yearly focus-hours target. Year is the Asia/Manila calendar year, matching
+/// how work sessions are grouped on the goals page.
+model FocusYearGoal {
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year   Int
+  hours  Int
+
+  @@id([userId, year])
+  @@map("focus_year_goal")
 }
 
 /// One password-protected vault per user. Entries are encrypted with a random

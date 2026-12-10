@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/db/prisma";
 import { auth } from "@/lib/auth";
 import { calendarDayKey } from "@/lib/calendar";
-import { goalCommandSchema, goalInputSchema, goalTitleSchema } from "@/lib/goal-validation";
+import { focusGoalSchema, goalCommandSchema, goalInputSchema, goalTitleSchema } from "@/lib/goal-validation";
 import { goalProgress, sessionMilliseconds } from "@/lib/goal-progress";
 
 class GoalError extends Error {}
@@ -43,6 +43,15 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
       }
       if (operation === "create") {
         await tx.goal.create({ data: { ...details(), userId } });
+        return;
+      }
+      if (operation === "setFocusGoal") {
+        const parsed = focusGoalSchema.safeParse(input);
+        if (!parsed.success) throw new GoalError(parsed.error.issues[0].message);
+        const { year, hours } = parsed.data;
+        // Zero hours clears the target, so the card offers to set one again.
+        if (hours === 0) await tx.focusYearGoal.deleteMany({ where: { userId, year } });
+        else await tx.focusYearGoal.upsert({ where: { userId_year: { userId, year } }, create: { userId, year, hours }, update: { hours } });
         return;
       }
       if (!goalId) throw new GoalError("Choose a goal.");

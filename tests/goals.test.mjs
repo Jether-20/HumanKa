@@ -6,8 +6,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
-const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime } = load("lib/goal-progress.ts");
-const { goalInputSchema } = load("lib/goal-validation.ts");
+const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime, focusYear, focusByYear, yearPace } = load("lib/goal-progress.ts");
+const { goalInputSchema, focusGoalSchema } = load("lib/goal-validation.ts");
 
 test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
   const milestones = [
@@ -256,4 +256,82 @@ test("goal creation, editing, stopping, and archiving preserve the intended life
   assert.equal(sessions.length, 2);
   assert.equal((await act("delete")).ok, true);
   assert.equal(goal, null);
+});
+
+test("focus time groups sessions by Manila year and paces the yearly goal", () => {
+  // 00:30 on Jan 1 in Manila is still Dec 31 in UTC.
+  assert.equal(focusYear(new Date("2025-12-31T16:30:00Z")), 2026);
+  assert.equal(focusYear("2025-12-31T15:59:00Z"), 2025);
+  const now = Date.parse("2026-07-02T04:00:00Z");
+  const years = focusByYear([
+    { startedAt: new Date("2025-06-01T00:00:00Z"), elapsedMs: 3_600_000, runningSince: null },
+    { startedAt: new Date("2026-03-01T00:00:00Z"), elapsedMs: 7_200_000, runningSince: null },
+    { startedAt: new Date("2026-07-02T03:00:00Z"), elapsedMs: 0, runningSince: new Date("2026-07-02T03:00:00Z") },
+  ], now);
+  assert.deepEqual([...years], [[2025, 3_600_000], [2026, 10_800_000]]);
+
+  // July 2 is day 183 of 365, so 365h is expected to be 183h in, with 183 days left.
+  const behind = yearPace({ year: 2026, goalHours: 365, focusedMs: 0, now });
+  assert.equal(behind.aheadHours, -183);
+  assert.equal(behind.perDayHours, 365 / 183);
+  assert.ok(Math.abs(behind.expectedPercent - 183 / 365 * 100) < 1e-9);
+  assert.equal(yearPace({ year: 2026, goalHours: 365, focusedMs: 200 * 3_600_000, now }).aheadHours, 17);
+  assert.equal(yearPace({ year: 2025, goalHours: 365, focusedMs: 0, now }), null);
+  assert.equal(yearPace({ year: 2026, goalHours: 0, focusedMs: 0, now }), null);
+  // Leap year: Dec 31 is day 366 of 366, so the full goal is expected and one day remains.
+  const leap = yearPace({ year: 2028, goalHours: 366, focusedMs: 0, now: Date.parse("2028-12-31T04:00:00Z") });
+  assert.equal(leap.expectedPercent, 100);
+  assert.equal(leap.perDayHours, 366);
+});
+
+test("focus goal validation accepts whole hours, treats empty as clearing, and rejects impossible targets", () => {
+  assert.deepEqual(focusGoalSchema.parse({ year: "2026", hours: "1000" }), { year: 2026, hours: 1000 });
+  assert.equal(focusGoalSchema.parse({ year: "2026", hours: "" }).hours, 0);
+  for (const hours of ["-1", "1.5", "8785", "abc"]) assert.equal(focusGoalSchema.safeParse({ year: "2026", hours }).success, false);
+  assert.equal(focusGoalSchema.safeParse({ year: "1999", hours: "10" }).success, false);
+});
+
+test("setting a focus goal upserts the year and zero clears it", async () => {
+  const userId = randomUUID();
+  const calls = [];
+  const prisma = {
+    async $queryRaw() {},
+    async $transaction(callback) { return callback(prisma); },
+    focusYearGoal: {
+      async upsert(args) { calls.push(["upsert", args]); },
+      async deleteMany(args) { calls.push(["deleteMany", args]); },
+    },
+  };
+  const { mutateGoal } = typescriptLoader({
+    "@/db/prisma": { prisma },
+    "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: userId, role: "user", emailVerified: true } }) } } },
+    "next/headers": { headers: async () => new Headers() },
+    "next/cache": { revalidatePath() {} },
+  })("lib/actions/goals.ts");
+  const act = (fields) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ operation: "setFocusGoal", ...fields })) form.set(key, value);
+    return mutateGoal(form);
+  };
+  assert.equal((await act({ year: "2026", hours: "1000" })).ok, true);
+  assert.deepEqual(calls.pop(), ["upsert", { where: { userId_year: { userId, year: 2026 } }, create: { userId, year: 2026, hours: 1000 }, update: { hours: 1000 } }]);
+  assert.equal((await act({ year: "2026", hours: "0" })).ok, true);
+  assert.deepEqual(calls.pop(), ["deleteMany", { where: { userId, year: 2026 } }]);
+  assert.equal((await act({ year: "2026", hours: "9000" })).ok, false);
+  assert.equal(calls.length, 0);
+});
+
+test("focus goal migration keys one target per user and year and cascades user deletion", async () => {
+  const db = new PGlite();
+  const user = randomUUID();
+  try {
+    await db.exec('CREATE TABLE "user" (id UUID PRIMARY KEY)');
+    await db.exec(readFileSync(new URL("../prisma/migrations/20261210000000_add_focus_year_goal/migration.sql", import.meta.url), "utf8"));
+    await db.query('INSERT INTO "user" VALUES ($1)', [user]);
+    await db.query('INSERT INTO focus_year_goal ("userId", year, hours) VALUES ($1, 2026, 1000)', [user]);
+    await db.query('INSERT INTO focus_year_goal ("userId", year, hours) VALUES ($1, 2027, 1200)', [user]);
+    await assert.rejects(db.query('INSERT INTO focus_year_goal ("userId", year, hours) VALUES ($1, 2026, 500)', [user]), /duplicate|unique/);
+    await db.query('DELETE FROM "user" WHERE id = $1', [user]);
+    assert.equal((await db.query("SELECT * FROM focus_year_goal")).rows.length, 0);
+  } finally { await db.close(); }
 });

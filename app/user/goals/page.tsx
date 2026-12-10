@@ -10,16 +10,20 @@ export default async function GoalsPage() {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   if (session.user.role === "admin") redirect("/admin/overview");
-  const goals = await prisma.goal.findMany({
-    where: { userId: session.user.id },
-    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    include: {
-      milestones: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: {
-        tasks: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
-      } },
-      workSessions: { orderBy: [{ startedAt: "desc" }, { id: "asc" }] },
-    },
-  });
+  // Run concurrently: each Neon query costs a round trip.
+  const [goals, focusGoals] = await Promise.all([
+    prisma.goal.findMany({
+      where: { userId: session.user.id },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      include: {
+        milestones: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: {
+          tasks: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+        } },
+        workSessions: { orderBy: [{ startedAt: "desc" }, { id: "asc" }] },
+      },
+    }),
+    prisma.focusYearGoal.findMany({ where: { userId: session.user.id }, select: { year: true, hours: true } }),
+  ]);
   const now = new Date();
-  return <GoalsWorkspace goals={goals} serverNow={now.getTime()} />;
+  return <GoalsWorkspace goals={goals} focusGoals={focusGoals} serverNow={now.getTime()} />;
 }
