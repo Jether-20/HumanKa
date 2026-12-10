@@ -74,7 +74,7 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
       .join(" ");
 
     try {
-      const { error } = await authClient.signUp.email({
+      const { data, error } = await authClient.signUp.email({
         email: values.email,
         password: values.password,
         name,
@@ -92,7 +92,11 @@ export function SignUpForm({ callbackUrl }: { callbackUrl?: string }) {
         return;
       }
 
-      router.push(`/verify-email?${new URLSearchParams({ email: values.email, callbackUrl: safeRedirectPath(callbackUrl) })}`);
+      // While email verification is paused (lib/auth.ts) the account is ready,
+      // so it goes straight to sign-in; otherwise it waits for its email link.
+      router.push(data?.user.emailVerified
+        ? `/sign-in${callbackUrl ? `?${new URLSearchParams({ callbackUrl: safeRedirectPath(callbackUrl) })}` : ""}`
+        : `/verify-email?${new URLSearchParams({ email: values.email, callbackUrl: safeRedirectPath(callbackUrl) })}`);
       router.refresh();
     } catch {
       setFormError("Registration could not finish. If your account was created, use Resend verification email below.");
