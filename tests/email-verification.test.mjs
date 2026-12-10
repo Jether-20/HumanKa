@@ -5,7 +5,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
-function fixture({ configured = true, failRequestClone = false } = {}) {
+function fixture({ configured = true, failRequestClone = false, requireVerification = true } = {}) {
   const db = { user: [], session: [], account: [], verification: [] };
   const records = new Map();
   const messages = [];
@@ -33,6 +33,7 @@ function fixture({ configured = true, failRequestClone = false } = {}) {
         Object.assign(user, data);
         return { count: 1 };
       },
+      async update({ where, data }) { return Object.assign(db.user.find((user) => user.id === where.id), data); },
     },
     async $transaction(callback) { return callback(prisma); },
   };
@@ -52,7 +53,12 @@ function fixture({ configured = true, failRequestClone = false } = {}) {
     "better-auth/adapters/prisma": { prismaAdapter: () => memoryAdapter(db) },
     "better-auth/next-js": { nextCookies: () => ({ id: "test-cookies" }) },
   });
+  // lib/auth.ts reads the switch once, at load. Most tests pin the verify-first flow.
+  const previousFlag = process.env.REQUIRE_EMAIL_VERIFICATION;
+  process.env.REQUIRE_EMAIL_VERIFICATION = requireVerification ? "true" : "false";
   const { auth } = load("lib/auth.ts");
+  if (previousFlag === undefined) delete process.env.REQUIRE_EMAIL_VERIFICATION;
+  else process.env.REQUIRE_EMAIL_VERIFICATION = previousFlag;
   async function request(path, body, headers = {}) {
     const incoming = new Request(`http://localhost:3000/api/auth${path}`, {
       method: body ? "POST" : "GET",
@@ -251,4 +257,43 @@ test("email transport sends the verification link and surfaces provider failures
   await assert.rejects(sendVerificationMessage("jane@example.com", url), /Could not send/);
   delete process.env.RESEND_API_KEY;
   await assert.rejects(sendVerificationMessage("jane@example.com", url), /not configured/);
+});
+
+test("with verification paused, signup creates a ready account without mail or a session, and older unverified accounts get in", async () => {
+  const f = fixture({ configured: false, requireVerification: false });
+  const response = await f.register();
+  assert.equal(response.status, 200);
+  const created = await response.json();
+  // No session: the form sends the verified account on to the sign-in page.
+  assert.equal(created.token, null);
+  assert.equal(created.user.emailVerified, true);
+  assert.equal(f.messages.length, 0);
+  assert.equal(f.db.user[0].emailVerified, true);
+  assert.equal(f.db.session.length, 0);
+
+  // A repeat sign-up with a registered email looks the same as a new one and creates nothing.
+  const repeat = await (await f.request("/sign-up/email", {
+    name: "Jane Doe", firstName: "Jane", lastName: "Doe", birthdate: "1995-05-20",
+    username: "another_jane", email: "jane@example.com", password: "StrongPassword123!",
+  })).json();
+  assert.equal(repeat.token, null);
+  assert.equal(repeat.user.emailVerified, true);
+  assert.equal(repeat.user.role, "user");
+  assert.equal(f.db.user.length, 1);
+
+  // An account created while verification was required, never verified.
+  f.db.user[0].emailVerified = false;
+  for (const [path, credentials] of [
+    ["/sign-in/email", { email: "jane@example.com" }],
+    ["/sign-in/username", { username: "jane_doe" }],
+  ]) {
+    const signIn = await f.request(path, { ...credentials, password: "StrongPassword123!" });
+    assert.equal(signIn.status, 200, path);
+    assert.equal(f.db.user[0].emailVerified, true);
+  }
+
+  // The resend endpoint is closed, so nothing can spend mail sends.
+  const resend = await f.request("/send-verification-email", { email: "jane@example.com" });
+  assert.equal(resend.status, 503);
+  assert.equal(f.messages.length, 0);
 });

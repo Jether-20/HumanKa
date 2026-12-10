@@ -29,6 +29,15 @@ const trustedOrigins = [
   ...vercelUrls,
 ];
 
+/**
+ * Email verification is paused until a paid mail plan is in place: off unless
+ * REQUIRE_EMAIL_VERIFICATION=true. While off, accounts are marked verified as
+ * they are created (and older unverified ones on their next sign-in), so every
+ * `emailVerified` check across the app keeps working as an "active account"
+ * gate. Setting the variable restores the original verify-first flow unchanged.
+ */
+const REQUIRE_EMAIL_VERIFICATION = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
+
 export const auth = betterAuth({
   appName: "HumanKa",
   baseURL,
@@ -36,7 +45,14 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === "/sign-up/email" || ctx.path === "/send-verification-email") {
+      if (ctx.path === "/send-verification-email" && !REQUIRE_EMAIL_VERIFICATION) {
+        // Paused: no mail goes out, so the old verify page cannot spend sends either.
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          code: "EMAIL_VERIFICATION_PAUSED",
+          message: "Email verification is not needed right now. Sign in with your email or username.",
+        });
+      }
+      if ((ctx.path === "/sign-up/email" && REQUIRE_EMAIL_VERIFICATION) || ctx.path === "/send-verification-email") {
         // Fail before creating an account when no mail provider is configured.
         // Better Auth otherwise logs initial delivery failures and returns success.
         try {
@@ -91,11 +107,22 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    // Sign-up never signs in: the form sends a new account to the sign-in page,
+    // or to the verify page while verification is required.
     autoSignIn: false,
-    requireEmailVerification: true,
+    requireEmailVerification: REQUIRE_EMAIL_VERIFICATION,
+    // A repeat sign-up gets the same answer as a new one, so the form cannot
+    // reveal which emails are registered. Match a real paused-mode account.
+    customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
+      ...coreFields,
+      role: "user",
+      ...additionalFields,
+      id,
+      emailVerified: !REQUIRE_EMAIL_VERIFICATION,
+    }),
   },
   emailVerification: {
-    sendOnSignUp: true,
+    sendOnSignUp: REQUIRE_EMAIL_VERIFICATION,
     sendOnSignIn: false,
     expiresIn: EMAIL_VERIFICATION_SECONDS,
     autoSignInAfterVerification: false,
@@ -103,11 +130,22 @@ export const auth = betterAuth({
   },
   session: { cookieCache: { enabled: false } },
   databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          if (!REQUIRE_EMAIL_VERIFICATION) return { data: { ...user, emailVerified: true } };
+        },
+      },
+    },
     session: {
       create: {
         before: async (session) => {
           const user = await prisma.user.findUnique({ where: { id: session.userId }, select: { emailVerified: true } });
-          if (!user?.emailVerified) return false;
+          if (!user) return false;
+          if (user.emailVerified) return;
+          if (REQUIRE_EMAIL_VERIFICATION) return false;
+          // Accounts left unverified from before the pause get in on their next sign-in.
+          await prisma.user.update({ where: { id: session.userId }, data: { emailVerified: true } });
         },
       },
     },
