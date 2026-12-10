@@ -38,7 +38,7 @@ export function DraggableTask({
       onDragEnd={(event) => {
         delete event.currentTarget.dataset.dragging;
       }}
-      className="mt-3 cursor-grab select-none active:cursor-grabbing data-[dragging=true]:opacity-50"
+      className="cursor-grab select-none active:cursor-grabbing data-[dragging=true]:opacity-50"
     >
       {children}
     </article>

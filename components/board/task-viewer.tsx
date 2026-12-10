@@ -1,11 +1,13 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 
+/** The read-only details dialog. The card opens it through `ref`. */
 export function TaskViewer({
+  ref,
   title,
   notes,
   dueDate,
@@ -13,6 +15,7 @@ export function TaskViewer({
   priority,
   status,
 }: {
+  ref: RefObject<HTMLDialogElement | null>;
   title: string;
   notes: string;
   dueDate: string | null;
@@ -20,21 +23,12 @@ export function TaskViewer({
   priority: string;
   status: string;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   return (
     <>
-      <button
-        type="button"
-        className="text-muted-foreground hover:text-foreground text-xs font-medium"
-        onClick={() => dialogRef.current?.showModal()}
-      >
-        View
-      </button>
-
       <dialog
-        ref={dialogRef}
+        ref={ref}
         aria-labelledby={titleId}
         className="bg-card text-card-foreground m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border p-0 shadow-2xl backdrop:bg-black/50"
       >
