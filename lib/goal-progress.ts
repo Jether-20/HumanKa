@@ -129,3 +129,49 @@ export function yearPace({ year, goalHours, focusedMs, now }: { year: number; go
     aheadHours: focusedHours - expectedHours,
   };
 }
+
+/** The Monday that starts the Asia/Manila calendar week containing `now`, as a day key. */
+export function weekStartKey(now: number) {
+  const today = calendarDayKey(new Date(now));
+  const midnight = Date.parse(`${today}T00:00:00Z`);
+  const sinceMonday = (new Date(midnight).getUTCDay() + 6) % 7;
+  return new Date(midnight - sinceMonday * 86_400_000).toISOString().slice(0, 10);
+}
+
+export type GoalStatus = "onTrack" | "behind" | "idle";
+export const IDLE_AFTER_DAYS = 7;
+
+type StatusGoal = {
+  createdAt: Date; startDate: Date; targetDate: Date | null; completedAt: Date | null;
+  milestones: MilestoneProgress[];
+  workSessions: { startedAt: Date; endedAt: Date | null; runningSince: Date | null }[];
+};
+
+/**
+ * How an active goal is going, derived from data the goal already has.
+ * Idle comes first: no task checked and no focus session in the last 7 days
+ * (an open session counts as activity). Otherwise behind when, against a
+ * target date, the share of tasks done trails the share of the start-to-target
+ * span already elapsed. Everything else, including goals without a target, is on track.
+ */
+export function goalStatus(goal: StatusGoal, now: number): GoalStatus {
+  const times = [goal.createdAt.getTime()];
+  for (const session of goal.workSessions) {
+    if (!session.endedAt) return statusAgainstTarget(goal, now);
+    times.push(session.endedAt.getTime());
+  }
+  for (const milestone of goal.milestones) for (const task of milestone.tasks) {
+    if (task.completedAt instanceof Date) times.push(task.completedAt.getTime());
+  }
+  if (now - Math.max(...times) > IDLE_AFTER_DAYS * 86_400_000) return "idle";
+  return statusAgainstTarget(goal, now);
+}
+
+function statusAgainstTarget(goal: StatusGoal, now: number): GoalStatus {
+  if (!goal.targetDate) return "onTrack";
+  const start = goal.startDate.toISOString(), target = goal.targetDate.toISOString();
+  const span = goalCalendarDays(start, target);
+  const elapsed = goalCalendarDays(start, calendarDayKey(new Date(now)));
+  const expected = span ? Math.min(100, elapsed / span * 100) : 100;
+  return goalProgress(goal.milestones, goal.completedAt).percent < expected ? "behind" : "onTrack";
+}
