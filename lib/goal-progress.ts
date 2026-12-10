@@ -1,3 +1,5 @@
+import { calendarDayKey } from "@/lib/calendar";
+
 export type MilestoneProgress = {
   completedAt: unknown;
   tasks: { completedAt: unknown }[];
@@ -89,4 +91,41 @@ export function goalCalendarDays(startDate: string, endDate: string) {
 export function focusTime(milliseconds: number) {
   const minutes = Math.floor(milliseconds / 60_000);
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** The Asia/Manila calendar year of a moment, matching the rest of the goals page. */
+export function focusYear(date: Date | string) {
+  return Number(calendarDayKey(new Date(date)).slice(0, 4));
+}
+
+/**
+ * Focused time per Manila year. A session counts toward the year it started in:
+ * sessions keep one elapsed total, so one crossing New Year's midnight cannot be split.
+ */
+export function focusByYear(sessions: { startedAt: Date | string; elapsedMs: number; runningSince: Date | string | null }[], now: number) {
+  const years = new Map<number, number>();
+  for (const session of sessions) {
+    const year = focusYear(session.startedAt);
+    years.set(year, (years.get(year) ?? 0) + sessionMilliseconds(session, now));
+  }
+  return years;
+}
+
+/**
+ * Where the current year's focus stands against its goal. Today counts as an
+ * elapsed day for the expected share and as a remaining day for the daily need.
+ * Returns null for any other year: pace only means something while the year runs.
+ */
+export function yearPace({ year, goalHours, focusedMs, now }: { year: number; goalHours: number; focusedMs: number; now: number }) {
+  const today = calendarDayKey(new Date(now));
+  if (Number(today.slice(0, 4)) !== year || goalHours <= 0) return null;
+  const daysInYear = goalCalendarDays(`${year}-01-01`, `${year + 1}-01-01`);
+  const dayOfYear = goalCalendarDays(`${year}-01-01`, today) + 1;
+  const focusedHours = focusedMs / 3_600_000;
+  const expectedHours = goalHours * dayOfYear / daysInYear;
+  return {
+    expectedPercent: expectedHours / goalHours * 100,
+    perDayHours: Math.max(0, goalHours - focusedHours) / (daysInYear - dayOfYear + 1),
+    aheadHours: focusedHours - expectedHours,
+  };
 }

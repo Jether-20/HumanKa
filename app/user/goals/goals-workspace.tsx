@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
-import { applyGoalTimer, filterGoals, focusTime, goalCalendarDays, goalProgress, isTimerOperation, sessionMilliseconds, type GoalSort } from "@/lib/goal-progress";
+import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, isTimerOperation, sessionMilliseconds, yearPace, type GoalSort } from "@/lib/goal-progress";
 
 type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
+type FocusGoal = { year: number; hours: number };
 type View = "active" | "completed" | "archived";
-type Editor = { kind: "goal"; goal?: Goal } | { kind: "title"; operation: string; goalId: string; itemId?: string; title: string; label: string };
+type Editor = { kind: "goal"; goal?: Goal } | { kind: "title"; operation: string; goalId: string; itemId?: string; title: string; label: string } | { kind: "focusGoal"; year: number; hours?: number; label: string };
 type Confirmation = { operation: string; goalId: string; itemId?: string; title: string; message: string };
 
 function dateLabel(date: Date) {
@@ -35,7 +36,7 @@ function Modal({ title, children, onClose, pending }: { title: string; children:
   </dialog>;
 }
 
-export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[]; serverNow: number }) {
+export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { goals: Goal[]; focusGoals: FocusGoal[]; serverNow: number }) {
   const router = useRouter();
   // Timer clicks render immediately; the revalidated server page replaces this
   // projection, and a failed save rolls it back when the transition ends.
@@ -44,6 +45,7 @@ export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[
   const [view, setView] = useState<View>("active");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<GoalSort>("newest");
+  const [focusPeriod, setFocusPeriod] = useState<number | "all">(() => focusYear(new Date(serverNow)));
   const [editor, setEditor] = useState<Editor | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [error, setError] = useState("");
@@ -113,6 +115,37 @@ export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[
   const allTasks = activeGoals.flatMap((goal) => goal.milestones.flatMap((m) => m.tasks));
   const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0);
 
+  // Same render-helper reasoning as renderGoal below. Years come from the
+  // sessions themselves (Asia/Manila), plus the current year so it is always pickable.
+  function renderFocusCard() {
+    const sessions = goals.flatMap((goal) => goal.workSessions);
+    const yearly = focusByYear(sessions, now);
+    const years = [...new Set([focusYear(new Date(now)), ...yearly.keys()])].sort((a, b) => b - a);
+    const year = focusPeriod === "all" ? null : focusPeriod;
+    const focused = year === null ? totalFocus : yearly.get(year) ?? 0;
+    const goalHours = year === null ? undefined : focusGoals.find((goal) => goal.year === year)?.hours;
+    const percent = goalHours ? Math.min(100, Math.floor(focused / 3_600_000 / goalHours * 100)) : 0;
+    const pace = year !== null && goalHours ? yearPace({ year, goalHours, focusedMs: focused, now }) : null;
+    const firstSession = sessions.reduce<Date | null>((first, session) => !first || session.startedAt < first ? session.startedAt : first, null);
+    const hours = (value: number) => `${Math.round(value).toLocaleString("en")}h`;
+    const editGoal = () => year !== null && openEditor({ kind: "focusGoal", year, hours: goalHours, label: `${year} focus goal` });
+    const paceLine = !goalHours ? "" : percent >= 100 ? "Goal reached" : !pace ? `${percent}% of ${hours(goalHours)}`
+      : pace.aheadHours >= 0 ? `${percent}% · ahead of pace by ${hours(pace.aheadHours)}` : `${percent}% · ${pace.perDayHours.toFixed(1)}h/day to reach goal`;
+    return <div className="rounded-xl border bg-card p-5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Clock3 className="size-4" />Focus time</div>
+        <label><span className="sr-only">Focus time period</span><select value={String(focusPeriod)} onChange={(event) => setFocusPeriod(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-7 rounded-md border bg-background px-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">{years.map((option) => <option key={option} value={option}>{option}</option>)}<option value="all">All time</option></select></label>
+      </div>
+      <p className="mt-2 text-2xl font-semibold tabular-nums">{focusTime(focused)}{!!goalHours && <span className="text-base font-normal text-muted-foreground"> / {hours(goalHours)}</span>}</p>
+      {year === null ? <p className="mt-1 text-xs text-muted-foreground">{firstSession ? `Since ${dateLabel(firstSession)}` : "No sessions yet"}</p>
+        : goalHours ? <>
+          {/* The tick marks where steady progress would be by the end of today. */}
+          <div role="progressbar" aria-label={`${year} focus goal progress`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />{pace && <span aria-hidden="true" title="Expected by today" className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-foreground/60" style={{ left: `${pace.expectedPercent}%` }} />}</div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{paceLine}</span><Button variant="ghost" size="icon" className="size-6" aria-label={`Edit ${year} focus goal`} disabled={pending} onClick={editGoal}><Pencil className="size-3.5" /></Button></div>
+        </> : <Button variant="link" size="sm" className="mt-1 h-auto px-0 text-xs" disabled={pending} onClick={editGoal}><Plus className="size-3.5" />Set a {year} goal</Button>}
+    </div>;
+  }
+
   // A render helper, not a component: a component declared here would remount
   // every second with the clock and lose the open state of its <details>.
   function renderGoal(goal: Goal) {
@@ -156,7 +189,8 @@ export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[
       <Button onClick={() => openEditor({ kind: "goal" })} disabled={pending}><Plus />New goal</Button>
     </header>
     <div className="grid gap-3 sm:grid-cols-3">
-      {[{ icon: Target, label: "Active goals", value: activeGoals.length }, { icon: Check, label: "Active goal tasks completed", value: `${allTasks.filter((task) => task.completedAt).length} / ${allTasks.length}` }, { icon: Clock3, label: "Total focus time", value: focusTime(totalFocus) }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border bg-card p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</div><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
+      {[{ icon: Target, label: "Active goals", value: activeGoals.length }, { icon: Check, label: "Active goal tasks completed", value: `${allTasks.filter((task) => task.completedAt).length} / ${allTasks.length}` }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border bg-card p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</div><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
+      {renderFocusCard()}
     </div>
     {activeGoal && activeSession && <section aria-label="Active work session" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
       <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{activeSession.runningSince ? "Currently focusing" : "Session paused"}</p><p className="mt-1 font-medium">{activeGoal.title}</p><p className="mt-1 text-xs text-muted-foreground">Your session stays open until you stop it. Paused time is excluded.</p></div>
@@ -189,8 +223,8 @@ export function GoalsWorkspace({ goals: serverGoals, serverNow }: { goals: Goal[
       </div>
     </div>}
     {editor && <Modal title={editor.kind === "goal" ? editor.goal ? "Edit goal" : "Create a goal" : editor.label} onClose={() => setEditor(null)} pending={pending}>
-      <form onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); if (editor.kind === "goal") run(editor.goal ? "edit" : "create", editor.goal?.id, undefined, form); else run(editor.operation, editor.goalId, editor.itemId, form); }} className="space-y-4">
-        <label className="block space-y-2 text-sm font-medium"><span>Title</span><Input name="title" required maxLength={200} autoFocus defaultValue={editor.kind === "goal" ? editor.goal?.title : editor.title} placeholder={editor.kind === "goal" ? "Become a job-ready software engineer" : "What will you accomplish?"} /></label>
+      <form onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); if (editor.kind === "goal") run(editor.goal ? "edit" : "create", editor.goal?.id, undefined, form); else if (editor.kind === "focusGoal") { form.set("year", String(editor.year)); run("setFocusGoal", undefined, undefined, form); } else run(editor.operation, editor.goalId, editor.itemId, form); }} className="space-y-4">
+        {editor.kind === "focusGoal" ? <label className="block space-y-2 text-sm font-medium"><span>Focus hours for {editor.year}</span><Input name="hours" type="number" inputMode="numeric" min={0} max={8784} step={1} autoFocus defaultValue={editor.hours ?? ""} placeholder="1000" /><span className="block text-xs font-normal text-muted-foreground">1,000h is about 2.7 hours a day. Leave empty or enter 0 to remove the goal.</span></label> : <label className="block space-y-2 text-sm font-medium"><span>Title</span><Input name="title" required maxLength={200} autoFocus defaultValue={editor.kind === "goal" ? editor.goal?.title : editor.title} placeholder={editor.kind === "goal" ? "Become a job-ready software engineer" : "What will you accomplish?"} /></label>}
         {editor.kind === "goal" && <><label className="block space-y-2 text-sm font-medium"><span>Description</span><textarea name="description" required maxLength={10000} rows={4} defaultValue={editor.goal?.description} placeholder="What does success look like for you?" className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label><div className="grid gap-4 sm:grid-cols-2"><label className="block space-y-2 text-sm font-medium"><span>Start date</span><Input name="startDate" type="date" required defaultValue={editor.goal?.startDate.toISOString().slice(0, 10) ?? calendarDayKey(new Date(now))} /></label><label className="block space-y-2 text-sm font-medium"><span>Target date <span className="font-normal text-muted-foreground">(optional)</span></span><Input name="targetDate" type="date" defaultValue={editor.goal?.targetDate?.toISOString().slice(0, 10) ?? ""} /></label></div></>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={pending} onClick={() => setEditor(null)}>Cancel</Button><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button></div>
