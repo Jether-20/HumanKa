@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
-const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime, focusYear, focusByYear, yearPace } = load("lib/goal-progress.ts");
+const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime, focusYear, focusByYear, yearPace, weekStartKey, goalStatus } = load("lib/goal-progress.ts");
 const { goalInputSchema, focusGoalSchema } = load("lib/goal-validation.ts");
 
 test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
@@ -334,4 +334,32 @@ test("focus goal migration keys one target per user and year and cascades user d
     await db.query('DELETE FROM "user" WHERE id = $1', [user]);
     assert.equal((await db.query("SELECT * FROM focus_year_goal")).rows.length, 0);
   } finally { await db.close(); }
+});
+
+test("the week starts on Monday in Manila time", () => {
+  // Thursday Dec 10, 2026 in Manila.
+  assert.equal(weekStartKey(Date.parse("2026-12-10T04:00:00Z")), "2026-12-07");
+  // Monday 00:30 Manila is still Sunday in UTC, but the week has already turned.
+  assert.equal(weekStartKey(Date.parse("2026-12-06T16:30:00Z")), "2026-12-07");
+  // Sunday 23:30 Manila belongs to the week before.
+  assert.equal(weekStartKey(Date.parse("2026-12-06T15:30:00Z")), "2026-11-30");
+});
+
+test("goal status flags idle goals first, then progress trailing the target timeline", () => {
+  const now = Date.parse("2026-12-10T04:00:00Z");
+  const day = 86_400_000;
+  const tasks = (done, total) => [{ completedAt: null, tasks: Array.from({ length: total }, (_, i) => ({ completedAt: i < done ? new Date(now - day) : null })) }];
+  const base = { createdAt: new Date(now - 30 * day), startDate: new Date("2026-12-01T00:00:00Z"), targetDate: new Date("2026-12-21T00:00:00Z"), completedAt: null, workSessions: [] };
+  // 9 of 20 days elapsed (45%): 5 of 10 tasks is on track, 4 of 10 is behind.
+  assert.equal(goalStatus({ ...base, milestones: tasks(5, 10) }, now), "onTrack");
+  assert.equal(goalStatus({ ...base, milestones: tasks(4, 10) }, now), "behind");
+  assert.equal(goalStatus({ ...base, targetDate: null, milestones: tasks(0, 10) }, now), "idle");
+  assert.equal(goalStatus({ ...base, targetDate: null, createdAt: new Date(now - day), milestones: tasks(0, 10) }, now), "onTrack");
+  // An open session is activity, even when it started long ago.
+  const open = [{ startedAt: new Date(now - 20 * day), endedAt: null, runningSince: null }];
+  assert.equal(goalStatus({ ...base, targetDate: null, workSessions: open, milestones: tasks(0, 1) }, now), "onTrack");
+  const old = [{ startedAt: new Date(now - 20 * day), endedAt: new Date(now - 19 * day), runningSince: null }];
+  assert.equal(goalStatus({ ...base, workSessions: old, milestones: [{ completedAt: null, tasks: [{ completedAt: null }] }] }, now), "idle");
+  // A missed target with work left is behind.
+  assert.equal(goalStatus({ ...base, targetDate: new Date("2026-12-05T00:00:00Z"), milestones: tasks(9, 10) }, now), "behind");
 });

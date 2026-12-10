@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
-import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, isTimerOperation, sessionMilliseconds, yearPace, type GoalSort } from "@/lib/goal-progress";
+import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, sessionMilliseconds, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
 
 type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
 type FocusGoal = { year: number; hours: number };
@@ -115,6 +115,42 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
   const allTasks = activeGoals.flatMap((goal) => goal.milestones.flatMap((m) => m.tasks));
   const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0);
 
+  const statChip = (Icon: typeof Target, tone: string) => <span className={`flex size-[30px] shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="size-4" /></span>;
+
+  function renderGoalsCard() {
+    const statuses = activeGoals.map((goal) => goalStatus(goal, now));
+    const segments = [
+      { status: "onTrack", label: "on track", color: "bg-emerald-500" },
+      { status: "behind", label: "behind", color: "bg-amber-500" },
+      { status: "idle", label: "idle", color: "bg-zinc-400 dark:bg-zinc-500" },
+    ].map((segment) => ({ ...segment, count: statuses.filter((status) => status === segment.status).length }));
+    return <div className="flex flex-col rounded-xl border bg-card p-5">
+      <div className="flex items-center gap-2.5 text-sm text-muted-foreground">{statChip(Target, "bg-violet-500/10 text-violet-600 dark:bg-violet-400/15 dark:text-violet-300")}Active goals</div>
+      <p className="mt-3 text-[30px] font-medium leading-none tabular-nums">{activeGoals.length}</p>
+      <div className="mt-auto pt-4">
+        {activeGoals.length ? <>
+          <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">{segments.filter((segment) => segment.count).map((segment) => <span key={segment.status} className={segment.color} style={{ width: `${segment.count / activeGoals.length * 100}%` }} />)}</div>
+          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" title={`Idle: no checked task or focus session in ${IDLE_AFTER_DAYS} days. Behind: task progress trails the time elapsed toward the target date.`}>{segments.map((segment) => <li key={segment.status} className="flex items-center gap-1.5"><span className={`size-2 rounded-full ${segment.color}`} />{segment.count} {segment.label}</li>)}</ul>
+        </> : <p className="text-xs text-muted-foreground">No active goals yet</p>}
+      </div>
+    </div>;
+  }
+
+  function renderTasksCard() {
+    const done = allTasks.filter((task) => task.completedAt).length;
+    const percent = allTasks.length ? Math.floor(done / allTasks.length * 100) : 0;
+    const weekStart = weekStartKey(now);
+    const thisWeek = allTasks.filter((task) => task.completedAt && calendarDayKey(task.completedAt) >= weekStart).length;
+    return <div className="flex flex-col rounded-xl border bg-card p-5">
+      <div className="flex items-center gap-2.5 text-sm text-muted-foreground">{statChip(Check, "bg-blue-500/10 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300")}Active goal tasks completed</div>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className="text-[30px] font-medium leading-none tabular-nums">{done}<span className="text-base font-normal text-muted-foreground"> / {allTasks.length}</span></p>
+        <svg viewBox="0 0 36 36" className="size-11 shrink-0 -rotate-90" role="img" aria-label={`${percent}% of tasks completed`}><circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.5" className="stroke-muted" /><circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3.5" strokeLinecap="round" pathLength={100} strokeDasharray={`${percent} 100`} className="stroke-blue-500 transition-all dark:stroke-blue-400" /><text x="18" y="18" dy="0.35em" textAnchor="middle" transform="rotate(90 18 18)" className="fill-foreground text-[9px] font-medium">{percent}%</text></svg>
+      </div>
+      <p className="mt-auto pt-4 text-xs text-muted-foreground"><span className={thisWeek ? "font-medium text-blue-600 dark:text-blue-300" : ""}>+{thisWeek}</span> this week</p>
+    </div>;
+  }
+
   // Same render-helper reasoning as renderGoal below. Years come from the
   // sessions themselves (Asia/Manila), plus the current year so it is always pickable.
   function renderFocusCard() {
@@ -129,20 +165,27 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
     const firstSession = sessions.reduce<Date | null>((first, session) => !first || session.startedAt < first ? session.startedAt : first, null);
     const hours = (value: number) => `${Math.round(value).toLocaleString("en")}h`;
     const editGoal = () => year !== null && openEditor({ kind: "focusGoal", year, hours: goalHours, label: `${year} focus goal` });
-    const paceLine = !goalHours ? "" : percent >= 100 ? "Goal reached" : !pace ? `${percent}% of ${hours(goalHours)}`
-      : pace.aheadHours >= 0 ? `${percent}% · ahead of pace by ${hours(pace.aheadHours)}` : `${percent}% · ${pace.perDayHours.toFixed(1)}h/day to reach goal`;
-    return <div className="rounded-xl border bg-card p-5">
+    // Under half an hour behind rounds to 0h, which reads as on track.
+    const behindHours = pace ? Math.round(-pace.aheadHours) : 0;
+    const status = !goalHours ? null : percent >= 100 ? { text: "Goal reached", behind: false }
+      : !pace ? { text: `Final: ${hours(focused / 3_600_000)} / ${hours(goalHours)}`, behind: false }
+      : behindHours >= 1 ? { text: `${percent}% · ${behindHours.toLocaleString("en")}h behind pace`, behind: true } : { text: `${percent}% · On track`, behind: false };
+    // The brand-teal hero card: light text throughout, tinted controls to match.
+    return <div className="flex flex-col rounded-xl bg-teal-700 p-5 text-teal-50 dark:bg-teal-900">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Clock3 className="size-4" />Focus time</div>
-        <label><span className="sr-only">Focus time period</span><select value={String(focusPeriod)} onChange={(event) => setFocusPeriod(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-7 rounded-md border bg-background px-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring">{years.map((option) => <option key={option} value={option}>{option}</option>)}<option value="all">All time</option></select></label>
+        <div className="flex items-center gap-2.5 text-sm text-teal-100/85">{statChip(Clock3, "bg-white/15 text-teal-50")}Focus time</div>
+        <label><span className="sr-only">Focus time period</span><select value={String(focusPeriod)} onChange={(event) => setFocusPeriod(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-7 rounded-md border border-white/25 bg-white/10 px-1.5 text-xs text-teal-50 outline-none focus-visible:ring-2 focus-visible:ring-white/60 [&>option]:bg-background [&>option]:text-foreground">{years.map((option) => <option key={option} value={option}>{option}</option>)}<option value="all">All time</option></select></label>
       </div>
-      <p className="mt-2 text-2xl font-semibold tabular-nums">{focusTime(focused)}{!!goalHours && <span className="text-base font-normal text-muted-foreground"> / {hours(goalHours)}</span>}</p>
-      {year === null ? <p className="mt-1 text-xs text-muted-foreground">{firstSession ? `Since ${dateLabel(firstSession)}` : "No sessions yet"}</p>
-        : goalHours ? <>
-          {/* The tick marks where steady progress would be by the end of today. */}
-          <div role="progressbar" aria-label={`${year} focus goal progress`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="relative mt-3 h-2 rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />{pace && <span aria-hidden="true" title="Expected by today" className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-foreground/60" style={{ left: `${pace.expectedPercent}%` }} />}</div>
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{paceLine}</span><Button variant="ghost" size="icon" className="size-6" aria-label={`Edit ${year} focus goal`} disabled={pending} onClick={editGoal}><Pencil className="size-3.5" /></Button></div>
-        </> : <Button variant="link" size="sm" className="mt-1 h-auto px-0 text-xs" disabled={pending} onClick={editGoal}><Plus className="size-3.5" />Set a {year} goal</Button>}
+      <p className="mt-3 text-[30px] font-medium leading-none tabular-nums">{focusTime(focused)}{!!goalHours && <span className="text-base font-normal text-teal-100/70"> / {hours(goalHours)}</span>}</p>
+      {year === null ? <p className="mt-auto pt-4 text-xs text-teal-100/85">{firstSession ? `Since ${dateLabel(firstSession)}` : "No sessions yet"}</p>
+        : goalHours ? <div className="mt-auto pt-4">
+          {/* The amber tick marks where steady progress would be by the end of today. */}
+          <div role="progressbar" aria-label={`${year} focus goal progress`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="relative h-2 rounded-full bg-white/20"><div className="h-full rounded-full bg-teal-200 transition-all" style={{ width: `${percent}%` }} />{pace && <span aria-hidden="true" title="Expected by today" className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-amber-400" style={{ left: `${pace.expectedPercent}%` }} />}</div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-teal-100/85">
+            <span className={status?.behind ? "font-medium text-amber-300" : ""}>{status?.text}</span>
+            <span className="flex items-center gap-1">{pace && percent < 100 && <span className="tabular-nums">{pace.perDayHours.toFixed(1)}h/day</span>}<Button variant="ghost" size="icon" className="size-6 text-teal-100 hover:bg-white/15 hover:text-white" aria-label={`Edit ${year} focus goal`} disabled={pending} onClick={editGoal}><Pencil className="size-3.5" /></Button></span>
+          </div>
+        </div> : <Button variant="link" size="sm" className="mt-auto h-auto self-start px-0 pt-4 text-xs text-teal-50" disabled={pending} onClick={editGoal}><Plus className="size-3.5" />Set a {year} goal</Button>}
     </div>;
   }
 
@@ -189,7 +232,8 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
       <Button onClick={() => openEditor({ kind: "goal" })} disabled={pending}><Plus />New goal</Button>
     </header>
     <div className="grid gap-3 sm:grid-cols-3">
-      {[{ icon: Target, label: "Active goals", value: activeGoals.length }, { icon: Check, label: "Active goal tasks completed", value: `${allTasks.filter((task) => task.completedAt).length} / ${allTasks.length}` }].map(({ icon: Icon, label, value }) => <div key={label} className="rounded-xl border bg-card p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" />{label}</div><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>)}
+      {renderGoalsCard()}
+      {renderTasksCard()}
       {renderFocusCard()}
     </div>
     {activeGoal && activeSession && <section aria-label="Active work session" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
