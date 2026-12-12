@@ -119,8 +119,11 @@
 
     /* Chromium on Windows rubber-bands the whole page past the end of the
        scroll range, so the header and footer visibly spring. Scrolling itself
-       is untouched — long pages still scroll, they just stop at the end. */
-    @apply overscroll-y-none;
+       is untouched — long pages still scroll, they just stop at the end.
+       Scoped to fine pointers (mouse/trackpad): on touch screens the same
+       rule disables Chrome's native pull-to-refresh, which mobile users
+       expect to keep. */
+    @apply pointer-fine:overscroll-y-none;
   }
   html[data-theme="dark"] {
     color-scheme: dark;
