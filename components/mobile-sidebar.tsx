@@ -48,14 +48,14 @@ export function MobileSidebar() {
         onClick={(event) => {
           if (event.target === event.currentTarget) close();
         }}
-        className="bg-background text-foreground m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r p-0 transition-transform duration-200 backdrop:bg-black/40 starting:open:-translate-x-full md:hidden"
+        className="bg-background text-foreground m-0 h-dvh max-h-none w-60 max-w-[70vw] border-r p-0 transition-transform duration-200 backdrop:bg-black/40 starting:open:-translate-x-full md:hidden"
       >
-        <div className="flex h-full flex-col gap-4 px-3 py-3">
-          <div className="flex items-center justify-between pl-1">
+        <div className="flex h-full flex-col gap-3 px-3 py-3">
+          <div className="flex items-center justify-between border-b pb-3 pl-1">
             <Link
               href="/dashboard"
               onClick={close}
-              className="text-brand text-xl font-bold tracking-tight"
+              className="text-brand text-lg font-bold tracking-tight"
             >
               HumanKa
             </Link>
