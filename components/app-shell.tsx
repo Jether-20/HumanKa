@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { MainNav } from "@/components/main-nav";
+import { MobileSidebar } from "@/components/mobile-sidebar";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeZoneSync } from "@/components/time-zone-sync";
@@ -26,12 +27,15 @@ export default async function AppShell({
     <div className="flex flex-1 flex-col">
       <header className="border-b">
         <div className="flex items-center justify-between gap-6 px-4 py-3 sm:px-6">
-          <Link
-            href="/dashboard"
-            className="text-brand shrink-0 text-xl font-bold tracking-tight"
-          >
-            HumanKa
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <MobileSidebar />
+            <Link
+              href="/dashboard"
+              className="text-brand text-xl font-bold tracking-tight"
+            >
+              HumanKa
+            </Link>
+          </div>
           <div className="hidden flex-1 justify-center md:flex">
             <MainNav />
           </div>
@@ -39,9 +43,6 @@ export default async function AppShell({
             <ThemeToggle />
             <ProfileMenu name={`${session.user.firstName} ${session.user.lastName}`} email={session.user.email} image={session.user.image ?? null} />
           </div>
-        </div>
-        <div className="overflow-x-auto border-t px-4 py-2 md:hidden sm:px-6">
-          <MainNav />
         </div>
       </header>
       <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>

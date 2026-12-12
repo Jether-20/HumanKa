@@ -14,11 +14,20 @@ const NAV_ITEMS = [
   { href: "/notifications", label: "Notifications" },
 ] as const;
 
-export function MainNav() {
+export function MainNav({
+  vertical = false,
+  onNavigate,
+}: {
+  vertical?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Main navigation" className="flex items-center gap-1">
+    <nav
+      aria-label="Main navigation"
+      className={cn("flex gap-1", vertical ? "flex-col" : "items-center")}
+    >
       {NAV_ITEMS.map((item) => {
         const active = pathname === item.href;
 
@@ -27,6 +36,7 @@ export function MainNav() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
+            onClick={onNavigate}
             className={cn(
               "shrink-0 rounded-md px-3 py-2 text-sm font-medium transition-colors",
               active
