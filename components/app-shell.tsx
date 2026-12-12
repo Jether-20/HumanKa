@@ -26,7 +26,7 @@ export default async function AppShell({
   return (
     <div className="flex flex-1 flex-col">
       <header className="border-b">
-        <div className="flex items-center justify-between gap-6 px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-6">
           <div className="flex shrink-0 items-center gap-2">
             <MobileSidebar />
             <Link

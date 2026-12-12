@@ -59,7 +59,11 @@ export function ProfileMenu({ name, email, image }: ProfileMenuProps) {
 
   return (
     <div ref={menuRef} className="relative flex items-center gap-3">
-      <span className="text-muted-foreground text-sm">{name || email}</span>
+      {/* On phones the header has no room for the name; it still shows at the
+          top of the menu, so hide it here rather than let it wrap. */}
+      <span className="text-muted-foreground hidden text-sm whitespace-nowrap sm:inline">
+        {name || email}
+      </span>
       <Button
         variant="outline"
         size="icon"
