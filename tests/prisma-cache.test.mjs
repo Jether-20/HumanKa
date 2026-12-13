@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
-test("hot reload reuses the current client but replaces an instance from an older generated schema", async () => {
+test("hot reload reuses each generated client class's instance and never disconnects another", async () => {
   const previousEnvironment = process.env.NODE_ENV;
-  const previousClient = globalThis.prisma;
-  const previousConstructor = globalThis.prismaConstructor;
+  const previousClients = globalThis.prismaClients;
   let disconnected = 0;
   class OldClient {
     fields = ["time"];
@@ -23,30 +22,25 @@ test("hot reload reuses the current client but replaces an instance from an olde
 
   try {
     process.env.NODE_ENV = "development";
-    // Simulate the running app's legacy cache, which has no constructor marker.
-    globalThis.prisma = new OldClient();
-    delete globalThis.prismaConstructor;
+    delete globalThis.prismaClients;
+    const old = reload(OldClient);
+    assert.equal(reload(OldClient), old);
+    // A regenerated schema gets its own client with the new fields.
     const current = reload(RegeneratedClient);
+    assert.notEqual(current, old);
     assert.ok(current.fields.includes("endTime"));
-    assert.equal(disconnected, 1);
     assert.equal(reload(RegeneratedClient), current);
-    assert.equal(disconnected, 1);
-
-    class NextGeneratedClient extends RegeneratedClient {}
-    const next = reload(NextGeneratedClient);
-    assert.notEqual(next, current);
-    assert.equal(disconnected, 2);
-    assert.equal(reload(NextGeneratedClient), next);
+    // Pages and route handlers load separate copies of the module: one bundle
+    // making its client must not end the pool another bundle still uses.
+    assert.equal(reload(OldClient), old);
+    assert.equal(disconnected, 0);
 
     process.env.NODE_ENV = "production";
-    assert.notEqual(reload(NextGeneratedClient), next);
-    assert.equal(globalThis.prisma, next);
+    assert.notEqual(reload(RegeneratedClient), current);
   } finally {
     if (previousEnvironment === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousEnvironment;
-    if (previousClient === undefined) delete globalThis.prisma;
-    else globalThis.prisma = previousClient;
-    if (previousConstructor === undefined) delete globalThis.prismaConstructor;
-    else globalThis.prismaConstructor = previousConstructor;
+    if (previousClients === undefined) delete globalThis.prismaClients;
+    else globalThis.prismaClients = previousClients;
   }
 });
