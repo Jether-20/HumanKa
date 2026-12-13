@@ -6,10 +6,10 @@ import { Archive, ArrowLeft, Check, ChevronDown, Clock3, Flag, Pause, Pencil, Pl
 import type { Prisma } from "@/generated/prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { claimTimer, releaseTimer } from "@/components/timer-auto-pause";
+import { claimTimer, releaseTimer, requestIdleNotifications } from "@/components/timer-auto-pause";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
-import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, sessionMilliseconds, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
+import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, reservedMilliseconds, sessionMilliseconds, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
 
 type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
 type FocusGoal = { year: number; hours: number };
@@ -23,6 +23,12 @@ function dateLabel(date: Date) {
 function timerLabel(ms: number) {
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor(seconds / 60 % 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+}
+
+function verifyMode(mode: "all" | "none") {
+  const form = new FormData();
+  form.set("mode", mode);
+  return form;
 }
 
 function Modal({ title, children, onClose, pending }: { title: string; children: React.ReactNode; onClose: () => void; pending: boolean }) {
@@ -58,6 +64,10 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
   const clockStart = useRef(0);
   const activeGoal = goals.find((goal) => goal.workSessions.some((session) => !session.endedAt));
   const activeSession = activeGoal?.workSessions.find((session) => !session.endedAt);
+  // Reserved idle time waiting for the user's verdict, open session or not.
+  const review = goals.flatMap((goal) => goal.workSessions.map((session) => ({ goal, session }))).find(({ session }) => session.pendingMs > 0);
+  const [dismissedReview, setDismissedReview] = useState<string | null>(null);
+  const [customVerify, setCustomVerify] = useState(false);
   useEffect(() => {
     const start = performance.now();
     clockStart.current = start;
@@ -88,7 +98,7 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
         // This browser owns the running timer, so closing its last tab pauses it.
         if (goalId && (operation === "start" || operation === "resume")) claimTimer(goalId);
         if (goalId && ["pause", "stop", "complete", "archive", "delete"].includes(operation)) releaseTimer(goalId);
-        setEditor(null); setConfirmation(null);
+        setEditor(null); setConfirmation(null); setCustomVerify(false);
         if (operation === "create") setView("active");
         if (operation === "complete") setView("completed");
         setNotice(operation === "complete" ? "Goal completed. Your achievement and work history are saved." : "Changes saved.");
@@ -116,6 +126,8 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
     window.history.pushState(null, "", search ? `?${search}` : window.location.pathname);
   }
   const activeGoals = goals.filter((goal) => belongs(goal, "active"));
+  const reviewCounted = review ? sessionMilliseconds(review.session, now) : 0;
+  const reviewReserved = review?.session.pendingMs ?? 0;
   const allTasks = activeGoals.flatMap((goal) => goal.milestones.flatMap((m) => m.tasks));
   const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0);
 
@@ -209,7 +221,7 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
         <div><div className="mb-2 flex justify-between gap-3 text-sm"><span>{progress.completed} of {progress.total} tasks completed <span className="text-muted-foreground">· {progress.remaining} remaining</span></span><span className="font-semibold text-primary">{progress.percent}%</span></div><div role="progressbar" aria-label={`${goal.title} progress`} aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} /></div></div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground"><span className="flex items-center gap-1.5"><Flag className="size-4" />{goal.milestones.length} milestones</span><span className="flex items-center gap-1.5"><Clock3 className="size-4" />{focusTime(focused)} focus time</span><span>{days} {goal.completedAt ? "days taken" : "days elapsed"}</span></div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Started: {dateLabel(goal.startDate)}</span>{goal.targetDate && <span>Target: {dateLabel(goal.targetDate)}</span>}{goal.completedAt && <span>Completed: {dateLabel(goal.completedAt)}</span>}<span>Created: {dateLabel(goal.createdAt)}</span></div>
-        {!readonly && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending || !!activeSession} onClick={() => run("start", goal.id)}><Play />Start focus timer</Button><Button size="sm" disabled={pending || !progress.canComplete} title={progress.canComplete ? "Save this completed goal" : "Complete all tasks and mark every milestone complete first"} onClick={() => confirm({ operation: "complete", goalId: goal.id, title: "Complete this goal?", message: "Your completion date, progress, milestones, and focused time will be saved. The goal becomes read-only, and any open session will be stopped." })}><Trophy />Complete goal</Button></div>}
+        {!readonly && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending || !!activeSession} onClick={() => { requestIdleNotifications(); run("start", goal.id); }}><Play />Start focus timer</Button><Button size="sm" disabled={pending || !progress.canComplete} title={progress.canComplete ? "Save this completed goal" : "Complete all tasks and mark every milestone complete first"} onClick={() => confirm({ operation: "complete", goalId: goal.id, title: "Complete this goal?", message: "Your completion date, progress, milestones, and focused time will be saved. The goal becomes read-only, and any open session will be stopped." })}><Trophy />Complete goal</Button></div>}
       </div>
       <details open className="group border-t">
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium sm:px-6">Milestones & work sessions<ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
@@ -241,9 +253,10 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
       {renderFocusCard()}
     </div>
     {activeGoal && activeSession && <section aria-label="Active work session" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
-      <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{activeSession.runningSince ? "Currently focusing" : "Session paused"}</p><p className="mt-1 font-medium">{activeGoal.title}</p><p className="mt-1 text-xs text-muted-foreground">Your session stays open until you stop it. Paused time is excluded.</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{activeSession.runningSince ? "Currently focusing" : "Session paused"}</p><p className="mt-1 font-medium">{activeGoal.title}</p><p className="mt-1 text-xs text-muted-foreground">Your session stays open until you stop it. Paused time is excluded.</p>{reservedMilliseconds(activeSession, now) > 0 && <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">Reserved: {focusTime(reservedMilliseconds(activeSession, now))} after an hour without activity. It counts only once you verify it.</p>}</div>
       <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-2xl tabular-nums" aria-label="Session duration">{timerLabel(sessionMilliseconds(activeSession, now))}</span><Button variant="outline" disabled={pending} onClick={() => run(activeSession.runningSince ? "pause" : "resume", activeGoal.id, activeSession.id)}>{activeSession.runningSince ? <Pause /> : <Play />}{activeSession.runningSince ? "Pause" : "Resume"}</Button><Button variant="outline" disabled={pending} onClick={() => run("stop", activeGoal.id, activeSession.id)}><Square />Stop</Button></div>
     </section>}
+    {review && dismissedReview === review.session.id && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm"><p>{focusTime(review.session.pendingMs)} of focus time on “{review.goal.title}” is reserved until you verify it.</p><Button size="sm" variant="outline" onClick={() => setDismissedReview(null)}>Verify focus time</Button></div>}
     <div className="flex flex-wrap gap-2" aria-label="Goal views">{(["active", "completed", "archived"] as const).map((tab) => <Button key={tab} variant={view === tab ? "default" : "ghost"} aria-pressed={view === tab} onClick={() => setView(tab)}>{tab[0].toUpperCase() + tab.slice(1)} <span className="opacity-70">{goals.filter((goal) => belongs(goal, tab)).length}</span></Button>)}</div>
     {error && !editor && !confirmation && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     <p role="status" className="sr-only">{pending ? "Saving changes…" : notice}</p>
@@ -277,6 +290,19 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" disabled={pending} onClick={() => setEditor(null)}>Cancel</Button><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button></div>
       </form>
+    </Modal>}
+    {review && dismissedReview !== review.session.id && !editor && !confirmation && <Modal title="Verify your focus time" onClose={() => { setDismissedReview(review.session.id); setCustomVerify(false); }} pending={pending}>
+      <p className="text-sm text-muted-foreground">There was no activity in HumanKa for a while during your session on “{review.goal.title}”. {focusTime(reviewReserved)} is reserved and not counted yet. How much of this session did you really focus?</p>
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><div className="rounded-lg border p-3"><dt className="text-xs text-muted-foreground">Counted</dt><dd className="mt-1 font-mono tabular-nums">{timerLabel(reviewCounted)}</dd></div><div className="rounded-lg border border-amber-500/40 p-3"><dt className="text-xs text-muted-foreground">Reserved</dt><dd className="mt-1 font-mono tabular-nums">{timerLabel(reviewReserved)}</dd></div></dl>
+      {customVerify ? <form onSubmit={(event) => { event.preventDefault(); run("verifyFocus", review.goal.id, review.session.id, new FormData(event.currentTarget)); }} className="mt-5 space-y-4">
+        <input type="hidden" name="mode" value="custom" />
+        <fieldset className="space-y-2 text-sm font-medium"><legend>Your real total for this session</legend><div className="grid grid-cols-2 gap-3"><label className="block space-y-1"><span className="text-xs font-normal text-muted-foreground">Hours</span><Input name="hours" type="number" inputMode="numeric" min={0} max={Math.floor((reviewCounted + reviewReserved) / 3_600_000)} step={1} required autoFocus defaultValue={Math.floor(reviewCounted / 3_600_000)} /></label><label className="block space-y-1"><span className="text-xs font-normal text-muted-foreground">Minutes</span><Input name="minutes" type="number" inputMode="numeric" min={0} max={59} step={1} required defaultValue={Math.floor(reviewCounted / 60_000) % 60} /></label></div><span className="block text-xs font-normal text-muted-foreground">At most {focusTime(reviewCounted + reviewReserved)}, the time recorded for this session.</span></fieldset>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => setCustomVerify(false)}>Back</Button><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save total"}</Button></div>
+      </form> : <>
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end"><Button variant="outline" disabled={pending} onClick={() => setCustomVerify(true)}>Enter my real time</Button><Button variant="outline" disabled={pending} onClick={() => run("verifyFocus", review.goal.id, review.session.id, verifyMode("none"))}>Don&apos;t count it</Button><Button disabled={pending} onClick={() => run("verifyFocus", review.goal.id, review.session.id, verifyMode("all"))}>Count it all</Button></div>
+      </>}
     </Modal>}
     {confirmation && <Modal title={confirmation.title} onClose={() => setConfirmation(null)} pending={pending}><p className="text-sm text-muted-foreground">{confirmation.message}</p>{error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}<div className="mt-6 flex justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setConfirmation(null)}>Cancel</Button><Button variant={confirmation.operation.startsWith("delete") ? "destructive" : "default"} disabled={pending} onClick={() => run(confirmation.operation, confirmation.goalId, confirmation.itemId)}>{pending ? "Saving…" : confirmation.operation.startsWith("delete") ? "Delete permanently" : confirmation.operation === "archive" ? "Archive goal" : "Complete goal"}</Button></div></Modal>}
   </div>;
