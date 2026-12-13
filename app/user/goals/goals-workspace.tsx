@@ -6,6 +6,7 @@ import { Archive, ArrowLeft, Check, ChevronDown, Clock3, Flag, Pause, Pencil, Pl
 import type { Prisma } from "@/generated/prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { claimTimer, releaseTimer } from "@/components/timer-auto-pause";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
 import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, sessionMilliseconds, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
@@ -84,6 +85,9 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
       try {
         const result = await mutateGoal(form);
         if (!result.ok) { setError(result.error); return; }
+        // This browser owns the running timer, so closing its last tab pauses it.
+        if (goalId && (operation === "start" || operation === "resume")) claimTimer(goalId);
+        if (goalId && ["pause", "stop", "complete", "archive", "delete"].includes(operation)) releaseTimer(goalId);
         setEditor(null); setConfirmation(null);
         if (operation === "create") setView("active");
         if (operation === "complete") setView("completed");
