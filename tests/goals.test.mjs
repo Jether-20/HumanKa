@@ -6,8 +6,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
-const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, goalCalendarDays, focusTime, focusYear, focusByYear, yearPace, weekStartKey, goalStatus } = load("lib/goal-progress.ts");
-const { goalInputSchema, focusGoalSchema } = load("lib/goal-validation.ts");
+const { applyGoalTimer, filterGoals, goalProgress, sessionMilliseconds, reservedMilliseconds, settleIdleSession, IDLE_RESERVE_MS, IDLE_PAUSE_MS, goalCalendarDays, focusTime, focusYear, focusByYear, yearPace, weekStartKey, goalStatus } = load("lib/goal-progress.ts");
+const { goalInputSchema, focusGoalSchema, focusVerifySchema } = load("lib/goal-validation.ts");
 
 test("progress counts tasks across uneven milestones and requires explicit milestone completion", () => {
   const milestones = [
@@ -70,7 +70,7 @@ test("optimistic timer projection mirrors server transitions without mutating se
   const started = applyGoalTimer(goals, { operation: "start", goalId: "a", now: t0 });
   assert.deepEqual(goals, original);
   assert.equal(started[0].startedAt, t0);
-  assert.deepEqual(started[0].workSessions[0], { id: "optimistic-a", goalId: "a", userId: "u", startedAt: t0, runningSince: t0, elapsedMs: 0, endedAt: null });
+  assert.deepEqual(started[0].workSessions[0], { id: "optimistic-a", goalId: "a", userId: "u", startedAt: t0, runningSince: t0, lastActivityAt: t0, elapsedMs: 0, pendingMs: 0, endedAt: null });
   assert.equal(started[1], goals[1]);
   // One open session per user, as the database index enforces.
   assert.equal(applyGoalTimer(started, { operation: "start", goalId: "b", now: at(1) }), started);
@@ -83,12 +83,65 @@ test("optimistic timer projection mirrors server transitions without mutating se
 
   const resumed = applyGoalTimer(paused, { operation: "resume", goalId: "a", now: at(30) });
   assert.equal(resumed[0].workSessions[0].runningSince.getTime(), at(30).getTime());
+  assert.equal(resumed[0].workSessions[0].lastActivityAt.getTime(), at(30).getTime());
   assert.equal(applyGoalTimer(resumed, { operation: "resume", goalId: "a", now: at(31) }), resumed);
 
   const stopped = applyGoalTimer(resumed, { operation: "stop", goalId: "a", now: at(35) });
   assert.deepEqual(stopped[0].workSessions[0], { ...resumed[0].workSessions[0], elapsedMs: 15_000, runningSince: null, endedAt: at(35) });
   assert.equal(applyGoalTimer(stopped, { operation: "stop", goalId: "a", now: at(40) }), stopped);
   assert.equal(stopped[0].startedAt, t0);
+});
+
+test("idle time past an hour is reserved, not counted, and the timer pauses at three hours", () => {
+  const hour = 3_600_000;
+  assert.equal(IDLE_RESERVE_MS, hour);
+  assert.equal(IDLE_PAUSE_MS, 3 * hour);
+  const start = Date.parse("2026-12-13T00:00:00Z");
+  // Ran 10 minutes of earlier work; this run started at `start`, last activity 20 minutes in.
+  const session = { elapsedMs: 10 * 60_000, pendingMs: 0, runningSince: new Date(start), lastActivityAt: new Date(start + 20 * 60_000) };
+  const activityPlus = (h) => start + 20 * 60_000 + h * hour;
+
+  // Half an hour idle: everything counts and nothing settles.
+  assert.equal(sessionMilliseconds(session, activityPlus(0.5)), (10 + 20 + 30) * 60_000);
+  assert.equal(reservedMilliseconds(session, activityPlus(0.5)), 0);
+  assert.equal(settleIdleSession(session, activityPlus(0.5), true), null);
+
+  // 1.5 hours idle: counting stops at the one-hour mark; half an hour is reserved.
+  const capped = (10 + 20 + 60) * 60_000;
+  assert.equal(sessionMilliseconds(session, activityPlus(1.5)), capped);
+  assert.equal(reservedMilliseconds(session, activityPlus(1.5)), 0.5 * hour);
+  // A page load does not settle before three hours; a returning user does, and keeps running.
+  assert.equal(settleIdleSession(session, activityPlus(1.5), false), null);
+  const back = new Date(activityPlus(1.5));
+  assert.deepEqual(settleIdleSession(session, activityPlus(1.5), true), { elapsedMs: capped, pendingMs: 0.5 * hour, runningSince: back, lastActivityAt: back });
+
+  // Three hours and five hours idle: paused at the three-hour mark with two hours reserved.
+  for (const idle of [3, 5]) {
+    assert.equal(sessionMilliseconds(session, activityPlus(idle)), capped);
+    assert.equal(reservedMilliseconds(session, activityPlus(idle)), 2 * hour);
+    for (const returning of [false, true]) {
+      assert.deepEqual(settleIdleSession(session, activityPlus(idle), returning), { elapsedMs: capped, pendingMs: 2 * hour, runningSince: null });
+    }
+  }
+
+  // Saved reserve adds up; paused sessions never settle again.
+  const paused = { ...session, ...settleIdleSession(session, activityPlus(5), false) };
+  assert.equal(reservedMilliseconds(paused, activityPlus(9)), 2 * hour);
+  assert.equal(settleIdleSession(paused, activityPlus(9), true), null);
+
+  // Sessions from before activity tracking measure idle time from the run's start.
+  const legacy = { elapsedMs: 0, pendingMs: 0, runningSince: new Date(start), lastActivityAt: null };
+  assert.equal(sessionMilliseconds(legacy, start + 4 * hour), hour);
+  assert.deepEqual(settleIdleSession(legacy, start + 4 * hour, false), { elapsedMs: hour, pendingMs: 2 * hour, runningSince: null });
+});
+
+test("focus verification accepts all, none, or a custom total with valid minutes", () => {
+  assert.equal(focusVerifySchema.safeParse({ mode: "all" }).success, true);
+  assert.equal(focusVerifySchema.safeParse({ mode: "none" }).success, true);
+  assert.deepEqual(focusVerifySchema.parse({ mode: "custom", hours: "3", minutes: "30" }), { mode: "custom", hours: 3, minutes: 30 });
+  for (const bad of [{ mode: "custom", hours: "3" }, { mode: "custom", hours: "1", minutes: "60" }, { mode: "custom", hours: "-1", minutes: "0" }, { mode: "some" }]) {
+    assert.equal(focusVerifySchema.safeParse(bad).success, false);
+  }
 });
 
 test("goal validation rejects empty text, invalid calendar dates, and reversed ranges", () => {

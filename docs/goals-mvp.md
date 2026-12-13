@@ -15,10 +15,21 @@ and freezes the duration by calculating against that date rather than today.
 
 Timers use server timestamps and accumulated milliseconds. Pause stores the
 elapsed interval; resume starts a new interval in the same session. Stop ends
-the session. Running timers continue across navigation, refresh, and browser
-closure until paused or stopped. A paused session still occupies the user's
+the session. Running timers continue across navigation and refresh. Closing the
+last HumanKa tab of the browser that started the timer pauses it
+(`components/timer-auto-pause.tsx`). A paused session still occupies the user's
 one open session slot. Archiving or completing a goal stops and saves its session.
 The page refreshes on focus and every 30 seconds to reconcile other tabs.
+
+Idle guard: while a timer runs, the owning browser reports activity in HumanKa
+(at most every 5 minutes) to `lastActivityAt`. One hour after the last activity
+the run stops counting and the rest is reserved; at three hours the timer pauses,
+so at most two hours are reserved. The tab asks "Still focusing?" at one hour
+(also as a browser notification when allowed) and reminds at 2h30m. Reserved
+time is moved into `pendingMs` (`settleIdleSession` in `lib/goal-progress.ts`)
+when the user returns or the Goals page loads past three hours, and counts only
+after the user verifies the session total: all, none, or a custom total capped
+at what was recorded.
 
 All mutations authenticate and scope resource lookup to the owner. A per-user
 PostgreSQL row lock serializes writes, so task edits cannot race completion and

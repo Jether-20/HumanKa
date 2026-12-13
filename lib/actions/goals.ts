@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/db/prisma";
 import { auth } from "@/lib/auth";
 import { calendarDayKey } from "@/lib/calendar";
-import { focusGoalSchema, goalCommandSchema, goalInputSchema, goalTitleSchema } from "@/lib/goal-validation";
-import { goalProgress, sessionMilliseconds } from "@/lib/goal-progress";
+import { focusGoalSchema, focusVerifySchema, goalCommandSchema, goalInputSchema, goalTitleSchema } from "@/lib/goal-validation";
+import { goalProgress, sessionMilliseconds, settleIdleSession } from "@/lib/goal-progress";
 
 class GoalError extends Error {}
 export type GoalActionResult = { ok: true } | { ok: false; error: string };
@@ -61,6 +61,13 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
       // actions skip two database round trips. Still inside the locked transaction.
       const loadMilestones = () => tx.goalMilestone.findMany({ where: { goalId }, include: { tasks: true } });
       const openSession = await tx.goalWorkSession.findFirst({ where: { userId, endedAt: null } });
+      // Any goal action means the user is here: reserve idle time up to now
+      // before the operation reads the session.
+      const settled = openSession && settleIdleSession(openSession, now.getTime(), true);
+      if (openSession && settled) {
+        await tx.goalWorkSession.update({ where: { id: openSession.id }, data: settled });
+        Object.assign(openSession, settled);
+      }
       async function stopSession() {
         if (openSession && openSession.goalId === goalId) {
           await tx.goalWorkSession.update({ where: { id: openSession.id }, data: {
@@ -79,6 +86,22 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
       }
       if (operation === "restore") {
         await tx.goal.update({ where: { id: goalId }, data: { archivedAt: null } });
+        return;
+      }
+      if (operation === "verifyFocus") {
+        // Allowed on completed and archived goals too: a session can be stopped with time still reserved.
+        const parsed = focusVerifySchema.safeParse(input);
+        if (!parsed.success) throw new GoalError(parsed.error.issues[0].message);
+        const target = openSession?.id === itemId ? openSession : await tx.goalWorkSession.findFirst({ where: { id: itemId, goalId, userId } });
+        if (!target || target.pendingMs <= 0) throw new GoalError("This time was already verified. Refresh to see it.");
+        const counted = sessionMilliseconds(target, now.getTime());
+        const verify = parsed.data;
+        const total = verify.mode === "custom" ? Math.min(counted + target.pendingMs, (verify.hours * 60 + verify.minutes) * 60_000)
+          : verify.mode === "all" ? counted + target.pendingMs : counted;
+        // A running session keeps running: its live segment is folded into the verified total.
+        await tx.goalWorkSession.update({ where: { id: target.id }, data: {
+          elapsedMs: total, pendingMs: 0, ...(target.runningSince ? { runningSince: now, lastActivityAt: now } : {}),
+        } });
         return;
       }
       if (goal.archivedAt || goal.completedAt) throw new GoalError("Completed and archived goals are read-only. Restore an archived goal to continue.");
@@ -104,7 +127,7 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
       }
       if (operation === "start") {
         if (openSession) throw new GoalError("Stop your current work session before starting another goal timer.");
-        await tx.goalWorkSession.create({ data: { goalId, userId, startedAt: now, runningSince: now } });
+        await tx.goalWorkSession.create({ data: { goalId, userId, startedAt: now, runningSince: now, lastActivityAt: now } });
         await markStarted();
         return;
       }
@@ -115,7 +138,7 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
           await tx.goalWorkSession.update({ where: { id: openSession.id }, data: { elapsedMs: sessionMilliseconds(openSession, now.getTime()), runningSince: null } });
         }
         if (operation === "resume" && !openSession.runningSince) {
-          await tx.goalWorkSession.update({ where: { id: openSession.id }, data: { runningSince: now } });
+          await tx.goalWorkSession.update({ where: { id: openSession.id }, data: { runningSince: now, lastActivityAt: now } });
         }
         return;
       }

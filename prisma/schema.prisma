@@ -249,7 +249,11 @@ model GoalWorkSession {
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   startedAt   DateTime @default(now())
   runningSince DateTime?
+  /// Last user activity while running. Null on sessions from before activity tracking.
+  lastActivityAt DateTime?
   elapsedMs   Float @default(0)
+  /// Idle time held back from elapsedMs until the user verifies it.
+  pendingMs   Float @default(0)
   endedAt     DateTime?
 
   // A partial unique index in the migration enforces one open session per user.

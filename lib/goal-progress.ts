@@ -18,8 +18,48 @@ export function goalProgress(milestones: MilestoneProgress[], completedAt: unkno
   };
 }
 
-export function sessionMilliseconds(session: { elapsedMs: number; runningSince: Date | string | null }, now: number) {
-  return session.elapsedMs + (session.runningSince ? Math.max(0, now - new Date(session.runningSince).getTime()) : 0);
+/** After this long without activity in HumanKa, running time is reserved instead of counted. */
+export const IDLE_RESERVE_MS = 3_600_000;
+/** After this long without activity, the timer pauses, so at most two hours are ever reserved. */
+export const IDLE_PAUSE_MS = 3 * 3_600_000;
+
+type CountedSession = { elapsedMs: number; runningSince: Date | string | null; lastActivityAt?: Date | string | null };
+
+/** The last activity of the current run. Sessions from before activity tracking fall back to the run's start. */
+function activityBase(since: number, lastActivityAt: Date | string | null | undefined) {
+  return Math.max(since, lastActivityAt ? new Date(lastActivityAt).getTime() : since);
+}
+
+/** Counted time. A run stops counting an hour after its last activity: what follows is reserved. */
+export function sessionMilliseconds(session: CountedSession, now: number) {
+  if (!session.runningSince) return session.elapsedMs;
+  const since = new Date(session.runningSince).getTime();
+  return session.elapsedMs + Math.max(0, Math.min(now, activityBase(since, session.lastActivityAt) + IDLE_RESERVE_MS) - since);
+}
+
+/** Reserved time awaiting verification: what is saved plus what the current run is building up. */
+export function reservedMilliseconds(session: CountedSession & { pendingMs: number }, now: number) {
+  if (!session.runningSince) return session.pendingMs;
+  const base = activityBase(new Date(session.runningSince).getTime(), session.lastActivityAt);
+  return session.pendingMs + Math.max(0, Math.min(now, base + IDLE_PAUSE_MS) - (base + IDLE_RESERVE_MS));
+}
+
+/**
+ * Moves a running session's reserved time into `pendingMs`, returning the
+ * update to save, or null when nothing changes. Three hours without activity
+ * pause it at the three-hour mark. `returning` means the user is here now (an
+ * activity ping or a click): reserved time up to now is saved and the timer
+ * keeps running from now. Page loads pass false: a refresh is not activity.
+ */
+export function settleIdleSession(session: CountedSession & { pendingMs: number }, now: number, returning: boolean) {
+  if (!session.runningSince) return null;
+  const since = new Date(session.runningSince).getTime();
+  const base = activityBase(since, session.lastActivityAt);
+  const idle = now - base;
+  if (idle < IDLE_RESERVE_MS || (!returning && idle < IDLE_PAUSE_MS)) return null;
+  const counted = { elapsedMs: session.elapsedMs + base + IDLE_RESERVE_MS - since };
+  if (idle >= IDLE_PAUSE_MS) return { ...counted, pendingMs: session.pendingMs + IDLE_PAUSE_MS - IDLE_RESERVE_MS, runningSince: null };
+  return { ...counted, pendingMs: session.pendingMs + idle - IDLE_RESERVE_MS, runningSince: new Date(now), lastActivityAt: new Date(now) };
 }
 
 export type GoalSort = "newest" | "target" | "progress";
@@ -52,7 +92,7 @@ export function isTimerOperation(operation: string): operation is TimerOperation
   return (TIMER_OPERATIONS as readonly string[]).includes(operation);
 }
 
-type TimerSession = { id: string; goalId: string; userId: string; startedAt: Date; runningSince: Date | null; elapsedMs: number; endedAt: Date | null };
+type TimerSession = { id: string; goalId: string; userId: string; startedAt: Date; runningSince: Date | null; lastActivityAt: Date | null; elapsedMs: number; pendingMs: number; endedAt: Date | null };
 type TimerGoal = { id: string; userId: string; startedAt: Date | null; workSessions: TimerSession[] };
 
 /**
@@ -69,14 +109,14 @@ export function applyGoalTimer<G extends TimerGoal>(goals: G[], action: { operat
     return goals.map((goal) => goal.id !== goalId ? goal : {
       ...goal,
       startedAt: goal.startedAt ?? now,
-      workSessions: [{ id: `optimistic-${goalId}`, goalId, userId: goal.userId, startedAt: now, runningSince: now, elapsedMs: 0, endedAt: null }, ...goal.workSessions],
+      workSessions: [{ id: `optimistic-${goalId}`, goalId, userId: goal.userId, startedAt: now, runningSince: now, lastActivityAt: now, elapsedMs: 0, pendingMs: 0, endedAt: null }, ...goal.workSessions],
     });
   }
   if (!open || open.goalId !== goalId) return goals;
   if (operation === "pause" && !open.runningSince) return goals;
   if (operation === "resume" && open.runningSince) return goals;
   const changes = operation === "resume"
-    ? { runningSince: now }
+    ? { runningSince: now, lastActivityAt: now }
     : { elapsedMs: sessionMilliseconds(open, now.getTime()), runningSince: null, ...(operation === "stop" ? { endedAt: now } : {}) };
   return goals.map((goal) => goal.id !== goalId ? goal : {
     ...goal,
