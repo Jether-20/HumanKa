@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 
 import { Footer } from "@/components/footer";
+import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import "@/assets/styles/globals.css";
 
 // Poppins is not a variable font, so each weight the UI uses is loaded
@@ -24,7 +25,21 @@ export const metadata: Metadata = {
     "A modern personal task tracker built with Next.js",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
+  appleWebApp: {
+    capable: true,
+    title: appName,
+    statusBarStyle: "default",
+  },
+};
+
+// Colors the Android/desktop title bar; matches --background in each theme.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7fbfa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1413" },
+  ],
 };
 
 export default function RootLayout({
@@ -52,6 +67,7 @@ export default function RootLayout({
             renders its own <main>, so this wrapper stays a plain div. */}
         <div className="flex flex-1 flex-col">{children}</div>
         <Footer />
+        <ServiceWorkerRegister />
       </body>
     </html>
   );
