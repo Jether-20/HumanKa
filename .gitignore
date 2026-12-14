@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 
 /generated/prisma
+
+# serwist (built by `serwist build` after `next build`)
+/public/sw.js
+/public/sw.js.map
+/public/swe-worker*
