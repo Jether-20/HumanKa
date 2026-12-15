@@ -1,4 +1,5 @@
 import { format, parse, parseISO } from "date-fns";
+import { isOvernight, type RoutineBlock } from "@/lib/routine";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -8,6 +9,12 @@ export function formatScheduleTime(time: string): string {
 
 export function formatScheduleTimeRange(start: string, end: string | null): string {
   return end ? `${formatScheduleTime(start)} – ${formatScheduleTime(end)}` : formatScheduleTime(start);
+}
+
+/** A routine block's range, flagging blocks that end after midnight. */
+export function routineTimeLabel(block: Pick<RoutineBlock, "startTime" | "endTime">): string {
+  const range = formatScheduleTimeRange(block.startTime, block.endTime);
+  return isOvernight(block) ? `${range} (next day)` : range;
 }
 
 export function weekStart(dateKey: string): string {

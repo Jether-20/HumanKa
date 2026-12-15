@@ -7,6 +7,7 @@ import { calendarDayKey } from "@/lib/calendar";
 import { scheduleDateSchema } from "@/lib/schedule-validation";
 import { weekDays, weekStart } from "@/lib/schedule-calendar";
 import { ScheduleWeek, type ScheduleCalendarItem } from "./schedule-week";
+import { ScheduleTabs } from "./schedule-tabs";
 import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { boardDayStart } from "@/lib/board-day";
 import { expireTasks } from "@/lib/task-expiry";
@@ -52,9 +53,12 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <BoardDayRefresh renderedDay={boardDayStart(now).getTime()} />
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
-        <p className="text-muted-foreground mt-2 text-sm">Plan your week, one day and time at a time.</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Schedule</h1>
+          <p className="text-muted-foreground mt-2 text-sm">Plan your week, one day and time at a time.</p>
+        </div>
+        <ScheduleTabs />
       </header>
       <ScheduleWeek key={`${start}:${selectedDate}`} start={start} selectedDate={selectedDate} today={calendarDayKey(now)} schedules={schedules} />
     </div>

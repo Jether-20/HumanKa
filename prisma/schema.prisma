@@ -35,6 +35,7 @@ model User {
   tasks           Task[]
   taskEvents      TaskEvent[]
   schedules       Schedule[]
+  routineItems    RoutineItem[]
   goals           Goal[]
   goalWorkSessions GoalWorkSession[]
   focusYearGoals  FocusYearGoal[]
@@ -65,6 +66,25 @@ model Schedule {
 
   @@index([userId, date, time])
   @@map("schedule")
+}
+
+/// A repeating daily-living routine block in Asia/Manila wall-clock time.
+/// Display only: it never becomes a task and never counts toward analytics.
+model RoutineItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @db.VarChar(200)
+  startTime String   @db.VarChar(5)
+  /// An end time earlier than the start runs past midnight (e.g. sleep 22:00-06:00).
+  endTime   String   @db.VarChar(5)
+  /// Weekdays the block repeats on, 0 = Sunday ... 6 = Saturday.
+  days      Int[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("routine_item")
 }
 
 model Session {
