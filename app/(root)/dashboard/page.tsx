@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { TaskBoard } from "@/components/board/task-board";
 import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { NewTaskForm } from "@/components/board/new-task-form";
+import { RoutineNow } from "@/components/board/routine-now";
+import { prisma } from "@/db/prisma";
 import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import { countOpenTasksForDay, getBoard } from "@/lib/tasks";
@@ -21,9 +23,15 @@ export default async function DashboardPage() {
 
   const now = new Date();
   // Independent queries: run together so the greeting adds no extra wait.
-  const [board, tomorrowCount] = await Promise.all([
+  const [board, tomorrowCount, routine] = await Promise.all([
     getBoard(session.user.id, now),
     countOpenTasksForDay(session.user.id, nextBoardDayStart(now)),
+    // The whole routine is a handful of rows; the card picks today's blocks
+    // on the client so it stays right across midnight without a refetch.
+    prisma.routineItem.findMany({
+      where: { userId: session.user.id },
+      select: { id: true, title: true, startTime: true, endTime: true, days: true },
+    }),
   ]);
   const tasks = BOARD_COLUMNS.flatMap((column) => board[column.status]);
   const total = tasks.length;
@@ -36,7 +44,8 @@ export default async function DashboardPage() {
         board={board}
         greeting={{ firstName: session.user.firstName, serverNow: now.getTime(), tomorrowCount }}
       >
-        <div className="flex items-start justify-between gap-6">
+        <RoutineNow items={routine} serverNow={now.getTime()} />
+        <div className="mt-9 flex items-start justify-between gap-6">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">
               Kanban Board
