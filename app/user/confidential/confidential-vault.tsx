@@ -280,7 +280,8 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
                       {revealed === selected.id ? <><EyeOff />Hide</> : <><Eye />Show</>}
                     </Button>
                     {copyable && (
-                      <Button size="sm" onClick={() => void copy(selected)}>
+                      // Copying needs the entry shown first, so the secret never leaves the page unseen.
+                      <Button size="sm" disabled={revealed !== selected.id} title={revealed === selected.id ? "Copy entry" : "Show the entry to copy it"} onClick={() => void copy(selected)}>
                         {copied === selected.id ? <><Check />Copied</> : <><Copy />Copy</>}
                       </Button>
                     )}
