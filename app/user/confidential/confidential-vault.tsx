@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ExternalLink, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, ExternalLink, Eye, EyeOff, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +26,26 @@ const TOUCH_INTERVAL_MS = 60_000;
 
 function dateLabel(date: Date) {
   return new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+
+/**
+ * Copies text without showing it. navigator.clipboard exists only in secure
+ * contexts, so plain-HTTP LAN access falls back to a hidden textarea.
+ */
+async function copyText(text: string) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  try {
+    if (!document.execCommand("copy")) throw new Error("Copy failed");
+  } finally {
+    area.remove();
+  }
 }
 
 function Modal({ title, children, onClose, pending }: { title: string; children: React.ReactNode; onClose: () => void; pending: boolean }) {
@@ -63,6 +83,7 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
   const [changingPassword, setChangingPassword] = useState(false);
   const [query, setQuery] = useState("");
   const [revealed, setRevealed] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const busy = useRef(false);
 
   // Lock the page when the idle window ends. The cookie expires at the same
@@ -164,8 +185,20 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
   const selected = listed.find((entry) => entry.id === requested) ?? listed[0];
   const showDetailOnMobile = !!requested && selected?.id === requested;
   const links = selected ? findLinks(selected.content) : [];
+  // An entry that is nothing but links already has Open buttons; anything else gets Copy.
+  const copyable = !!selected && splitLinks(selected.content).some((part) => !("href" in part) && part.text.trim());
+  async function copy(entry: VaultEntry) {
+    try {
+      await copyText(entry.content);
+      setCopied(entry.id);
+      window.setTimeout(() => setCopied((current) => (current === entry.id ? null : current)), 2000);
+    } catch {
+      setError("Could not copy. Show the entry and copy it manually.");
+    }
+  }
   function select(entryId: string | null) {
     setRevealed(null);
+    setCopied(null);
     const params = new URLSearchParams(searchParams.toString());
     if (entryId) params.set("entry", entryId);
     else params.delete("entry");
@@ -246,6 +279,11 @@ export function ConfidentialVault({ state, entries, remainingMs, lockedMinutes }
                     <Button variant="outline" size="sm" onClick={() => setRevealed(revealed === selected.id ? null : selected.id)}>
                       {revealed === selected.id ? <><EyeOff />Hide</> : <><Eye />Show</>}
                     </Button>
+                    {copyable && (
+                      <Button size="sm" onClick={() => void copy(selected)}>
+                        {copied === selected.id ? <><Check />Copied</> : <><Copy />Copy</>}
+                      </Button>
+                    )}
                     {/* Opens in a new tab without revealing the content on screen. */}
                     {links.slice(0, MAX_LINK_BUTTONS).map((link, index) => (
                       <Button key={link} asChild size="sm">
