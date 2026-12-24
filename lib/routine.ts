@@ -25,7 +25,7 @@ export type RoutineBlock = {
   days: number[];
 };
 
-function minutes(time: string): number {
+export function minutes(time: string): number {
   const [hours, mins] = time.split(":").map(Number);
   return hours * 60 + mins;
 }
@@ -39,7 +39,7 @@ export function manilaWeekday(now: Date): number {
   return new Date(now.getTime() + MANILA_OFFSET_MS).getUTCDay();
 }
 
-function manilaMinutes(now: Date): number {
+export function manilaMinutes(now: Date): number {
   const shifted = new Date(now.getTime() + MANILA_OFFSET_MS);
   return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
 }

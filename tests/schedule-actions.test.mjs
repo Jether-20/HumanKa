@@ -63,7 +63,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   assert.equal((await moveTask(form({ id: task.id, status: "TODO" }))).ok, true);
   assert.equal(task.completedAt, null);
   assert.equal(events.length, 3);
-  assert.deepEqual([...invalidated].sort(), ["/dashboard", "/user/schedule"]);
+  assert.deepEqual([...invalidated].sort(), ["/dashboard", "/user/schedule", "/user/schedule/plan"]);
 
   conflict = true;
   assert.equal((await moveTask(form({ id: task.id, status: "COMPLETED" }))).ok, false);
@@ -128,6 +128,7 @@ function editableSchedule() {
       async createMany({ data }) { events.push(...data); },
       async create({ data }) { events.push(data); },
     },
+    timeBox: { async update({ data }) { Object.assign(task.timeBox, data); } },
     async $transaction(callback) { return callback(prisma); },
   };
   const actions = typescriptLoader({
@@ -218,4 +219,16 @@ test("deleting archives the linked task once while retaining completion and sche
   assert.deepEqual(f.events[0].payload, { status: "COMPLETED" });
   assert.equal((await f.actions.deleteSchedule(form({ id: f.schedule.id }))).ok, false);
   assert.equal(f.events.length, 1);
+});
+
+test("rescheduling moves a time box's plan only until the box starts", async () => {
+  const f = editableSchedule();
+  f.task.timeBox = { id: randomUUID(), date: new Date("2099-09-24"), plannedStart: "10:50", plannedEnd: "12:00" };
+  f.task.status = "TODO";
+  assert.equal((await f.actions.updateSchedule(form({ ...f.values, time: "13:00", endTime: "14:00", status: "TODO" }))).ok, true);
+  assert.deepEqual([f.task.timeBox.plannedStart, f.task.timeBox.plannedEnd], ["13:00", "14:00"]);
+  f.task.status = "IN_PROGRESS";
+  assert.equal((await f.actions.updateSchedule(form({ ...f.values, time: "15:00", endTime: "16:00" }))).ok, true);
+  assert.equal(f.schedule.time, "15:00");
+  assert.deepEqual([f.task.timeBox.plannedStart, f.task.timeBox.plannedEnd], ["13:00", "14:00"]);
 });
