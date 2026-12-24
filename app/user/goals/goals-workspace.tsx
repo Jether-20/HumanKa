@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, ArrowLeft, Check, ChevronDown, Clock3, Flag, Pause, Pencil, Play, Plus, Search, Square, Target, Trash2, Trophy } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
@@ -9,9 +10,10 @@ import { Input } from "@/components/ui/input";
 import { claimTimer, releaseTimer, requestIdleNotifications } from "@/components/timer-auto-pause";
 import { mutateGoal } from "@/lib/actions/goals";
 import { calendarDayKey } from "@/lib/calendar";
-import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, reservedMilliseconds, sessionMilliseconds, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
+import { applyGoalTimer, filterGoals, focusByYear, focusTime, focusYear, goalCalendarDays, goalProgress, goalStatus, IDLE_AFTER_DAYS, isTimerOperation, reservedMilliseconds, sessionMilliseconds, timerLabel, weekStartKey, yearPace, type GoalSort } from "@/lib/goal-progress";
 
 type Goal = Prisma.GoalGetPayload<{ include: { milestones: { include: { tasks: true } }; workSessions: true } }>;
+type BoxSession = Prisma.GoalWorkSessionGetPayload<{ include: { timeBox: { select: { task: { select: { title: true } } } } } }>;
 type FocusGoal = { year: number; hours: number };
 type View = "active" | "completed" | "archived";
 type Editor = { kind: "goal"; goal?: Goal } | { kind: "title"; operation: string; goalId: string; itemId?: string; title: string; label: string } | { kind: "focusGoal"; year: number; hours?: number; label: string };
@@ -20,11 +22,6 @@ type Confirmation = { operation: string; goalId: string; itemId?: string; title:
 function dateLabel(date: Date) {
   return new Intl.DateTimeFormat("en", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" }).format(date);
 }
-function timerLabel(ms: number) {
-  const seconds = Math.floor(ms / 1000);
-  return `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor(seconds / 60 % 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
-}
-
 function verifyMode(mode: "all" | "none") {
   const form = new FormData();
   form.set("mode", mode);
@@ -43,7 +40,7 @@ function Modal({ title, children, onClose, pending }: { title: string; children:
   </dialog>;
 }
 
-export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { goals: Goal[]; focusGoals: FocusGoal[]; serverNow: number }) {
+export function GoalsWorkspace({ goals: serverGoals, focusGoals, boxSessions, serverNow }: { goals: Goal[]; focusGoals: FocusGoal[]; boxSessions: BoxSession[]; serverNow: number }) {
   const router = useRouter();
   // Timer clicks render immediately; the revalidated server page replaces this
   // projection, and a failed save rolls it back when the transition ends.
@@ -64,6 +61,7 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
   const clockStart = useRef(0);
   const activeGoal = goals.find((goal) => goal.workSessions.some((session) => !session.endedAt));
   const activeSession = activeGoal?.workSessions.find((session) => !session.endedAt);
+  const runningBox = boxSessions.find((session) => session.runningSince);
   // Reserved idle time waiting for the user's verdict, open session or not.
   const review = goals.flatMap((goal) => goal.workSessions.map((session) => ({ goal, session }))).find(({ session }) => session.pendingMs > 0);
   const [dismissedReview, setDismissedReview] = useState<string | null>(null);
@@ -129,7 +127,8 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
   const reviewCounted = review ? sessionMilliseconds(review.session, now) : 0;
   const reviewReserved = review?.session.pendingMs ?? 0;
   const allTasks = activeGoals.flatMap((goal) => goal.milestones.flatMap((m) => m.tasks));
-  const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0);
+  const totalFocus = goals.reduce((total, goal) => total + goal.workSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0), 0)
+    + boxSessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0);
 
   const statChip = (Icon: typeof Target, tone: string) => <span className={`flex size-[30px] shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="size-4" /></span>;
 
@@ -170,7 +169,7 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
   // Same render-helper reasoning as renderGoal below. Years come from the
   // sessions themselves (Asia/Manila), plus the current year so it is always pickable.
   function renderFocusCard() {
-    const sessions = goals.flatMap((goal) => goal.workSessions);
+    const sessions = [...goals.flatMap((goal) => goal.workSessions), ...boxSessions];
     const yearly = focusByYear(sessions, now);
     const years = [...new Set([focusYear(new Date(now)), ...yearly.keys()])].sort((a, b) => b - a);
     const year = focusPeriod === "all" ? null : focusPeriod;
@@ -221,7 +220,7 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
         <div><div className="mb-2 flex justify-between gap-3 text-sm"><span>{progress.completed} of {progress.total} tasks completed <span className="text-muted-foreground">· {progress.remaining} remaining</span></span><span className="font-semibold text-primary">{progress.percent}%</span></div><div role="progressbar" aria-label={`${goal.title} progress`} aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress.percent}%` }} /></div></div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground"><span className="flex items-center gap-1.5"><Flag className="size-4" />{goal.milestones.length} milestones</span><span className="flex items-center gap-1.5"><Clock3 className="size-4" />{focusTime(focused)} focus time</span><span>{days} {goal.completedAt ? "days taken" : "days elapsed"}</span></div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground"><span>Started: {dateLabel(goal.startDate)}</span>{goal.targetDate && <span>Target: {dateLabel(goal.targetDate)}</span>}{goal.completedAt && <span>Completed: {dateLabel(goal.completedAt)}</span>}<span>Created: {dateLabel(goal.createdAt)}</span></div>
-        {!readonly && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending || !!activeSession} onClick={() => { requestIdleNotifications(); run("start", goal.id); }}><Play />Start focus timer</Button><Button size="sm" disabled={pending || !progress.canComplete} title={progress.canComplete ? "Save this completed goal" : "Complete all tasks and mark every milestone complete first"} onClick={() => confirm({ operation: "complete", goalId: goal.id, title: "Complete this goal?", message: "Your completion date, progress, milestones, and focused time will be saved. The goal becomes read-only, and any open session will be stopped." })}><Trophy />Complete goal</Button></div>}
+        {!readonly && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending || !!activeSession || !!runningBox} onClick={() => { requestIdleNotifications(); run("start", goal.id); }}><Play />Start focus timer</Button><Button size="sm" disabled={pending || !progress.canComplete} title={progress.canComplete ? "Save this completed goal" : "Complete all tasks and mark every milestone complete first"} onClick={() => confirm({ operation: "complete", goalId: goal.id, title: "Complete this goal?", message: "Your completion date, progress, milestones, and focused time will be saved. The goal becomes read-only, and any open session will be stopped." })}><Trophy />Complete goal</Button></div>}
       </div>
       <details open className="group border-t">
         <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-medium sm:px-6">Milestones & work sessions<ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
@@ -255,6 +254,10 @@ export function GoalsWorkspace({ goals: serverGoals, focusGoals, serverNow }: { 
     {activeGoal && activeSession && <section aria-label="Active work session" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
       <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">{activeSession.runningSince ? "Currently focusing" : "Session paused"}</p><p className="mt-1 font-medium">{activeGoal.title}</p><p className="mt-1 text-xs text-muted-foreground">Your session stays open until you stop it. Paused time is excluded.</p>{reservedMilliseconds(activeSession, now) > 0 && <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">Reserved: {focusTime(reservedMilliseconds(activeSession, now))} after an hour without activity. It counts only once you verify it.</p>}</div>
       <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-2xl tabular-nums" aria-label="Session duration">{timerLabel(sessionMilliseconds(activeSession, now))}</span><Button variant="outline" disabled={pending} onClick={() => run(activeSession.runningSince ? "pause" : "resume", activeGoal.id, activeSession.id)}>{activeSession.runningSince ? <Pause /> : <Play />}{activeSession.runningSince ? "Pause" : "Resume"}</Button><Button variant="outline" disabled={pending} onClick={() => run("stop", activeGoal.id, activeSession.id)}><Square />Stop</Button></div>
+    </section>}
+    {runningBox && <section aria-label="Active time box" className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-5">
+      <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Focusing on a time box</p><p className="mt-1 font-medium">{runningBox.timeBox?.task.title}</p></div>
+      <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-2xl tabular-nums" aria-label="Session duration">{timerLabel(sessionMilliseconds(runningBox, now))}</span><Button variant="outline" asChild><Link href="/user/schedule/plan">Open Today&apos;s Plan</Link></Button></div>
     </section>}
     {review && dismissedReview === review.session.id && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm"><p>{focusTime(review.session.pendingMs)} of focus time on “{review.goal.title}” is reserved until you verify it.</p><Button size="sm" variant="outline" onClick={() => setDismissedReview(null)}>Verify focus time</Button></div>}
     <div className="flex flex-wrap gap-2" aria-label="Goal views">{(["active", "completed", "archived"] as const).map((tab) => <Button key={tab} variant={view === tab ? "default" : "ghost"} aria-pressed={view === tab} onClick={() => setView(tab)}>{tab[0].toUpperCase() + tab.slice(1)} <span className="opacity-70">{goals.filter((goal) => belongs(goal, tab)).length}</span></Button>)}</div>

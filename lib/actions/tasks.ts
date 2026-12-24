@@ -8,6 +8,7 @@ import { TaskStatus } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
+import { stopBoxTimer } from "@/lib/focus-session";
 import { isTaskExpired } from "@/lib/task-lifecycle";
 import {
   archiveTaskSchema,
@@ -200,6 +201,7 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
         },
       });
       if (!updated.count) return { ok: false, error: "This task changed. Refresh and try again." };
+      if (task.status === TaskStatus.IN_PROGRESS) await stopBoxTimer(tx, userId, id, now);
 
       await recordEvents(tx, id, userId, [
         { type: "MOVED", payload: { from: task.status, to: status } },

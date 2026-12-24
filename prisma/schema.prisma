@@ -128,6 +128,7 @@ model TimeBox {
   plannedStart String   @db.VarChar(5)
   plannedEnd   String   @db.VarChar(5)
   createdAt    DateTime @default(now())
+  workSessions GoalWorkSession[]
 
   @@index([userId, date])
   @@index([itemId])
@@ -309,10 +310,12 @@ model GoalTask {
   @@map("goal_task")
 }
 
+/// Focused time on either a goal or a time box; a check constraint requires
+/// exactly one of the two.
 model GoalWorkSession {
   id          String @id @default(uuid()) @db.Uuid
-  goalId      String @db.Uuid
-  goal        Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  goalId      String? @db.Uuid
+  goal        Goal? @relation(fields: [goalId], references: [id], onDelete: Cascade)
   userId      String @db.Uuid
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   startedAt   DateTime @default(now())
@@ -323,9 +326,12 @@ model GoalWorkSession {
   /// Idle time held back from elapsedMs until the user verifies it.
   pendingMs   Float @default(0)
   endedAt     DateTime?
+  timeBoxId   String? @db.Uuid
+  timeBox     TimeBox? @relation(fields: [timeBoxId], references: [id], onDelete: Cascade)
 
   // A partial unique index in the migration enforces one open session per user.
   @@index([goalId, startedAt])
+  @@index([timeBoxId])
   @@map("goal_work_session")
 }
 

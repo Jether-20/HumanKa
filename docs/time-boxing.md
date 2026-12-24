@@ -20,6 +20,23 @@ day. All days and times are Philippine time (UTC+8).
 - Editing a box's schedule updates its planned times only until it starts.
   After that the original plan is kept for analytics.
 
+## Focus timer
+
+- A focus session belongs to either a goal or a time box, and one user has at
+  most one open session across both.
+- Start moves the task to In Progress. Pause ends the session so another timer
+  can start; Continue opens a new one. Actual time is the sum of the sessions.
+- Finishing, moving, or deleting the box from any page ends its timer
+  (`stopBoxTimer` in `lib/focus-session.ts`).
+- Idle and closed-tab rules match goal timers; see `docs/goals-mvp.md`. Reserved
+  box time is verified on Today's Plan.
+- Box time counts toward the yearly focus hours and all-time total on the Goals
+  page, not toward any single goal.
+- A finished box shows planned vs. actual time. Without a session it has no
+  actual time.
+
+## Deployment
+
 Apply the migration together with the code; every user query reads the new
 `dailyTaskLimit` column:
 

@@ -2,49 +2,33 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { CalendarClock, Check, Clock, Loader2, Plus, Trash2, X } from "lucide-react";
+import { CalendarClock, Clock, Loader2, Plus, Trash2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { TaskStatus } from "@/generated/prisma/enums";
-import { moveTask } from "@/lib/actions/tasks";
-import { addPlanItems, answerPlanItem, moveBoxToAnotherDay, removePlanItem, savePlan, setDailyTaskLimit } from "@/lib/actions/time-boxing";
+import { addPlanItems, answerPlanItem, removePlanItem, savePlan, setDailyTaskLimit } from "@/lib/actions/time-boxing";
 import { manilaWeekday, routineForDay, type RoutineBlock } from "@/lib/routine";
 import { formatScheduleTimeRange } from "@/lib/schedule-calendar";
 import {
   busyIntervals, DAILY_LIMIT_MAX, DEFAULT_BOX_MINUTES, fitBoxes, freeGaps, MAX_BOX_MINUTES, MIN_BOX_MINUTES,
   quadrant, rankItems, timeOf, type RankableItem,
 } from "@/lib/time-boxing";
-import { ScheduleStatus } from "../schedule-status";
+import { BoxCard, duration, form, SessionNotices, type BoxSession, type Run, type TodayBox } from "./box-card";
 
 type WaitingItem = RankableItem & { title: string; later: boolean };
-type TodayBox = { id: string; taskId: string; title: string; status: TaskStatus; time: string; endTime: string };
-type ActionResult = { ok: true } | { ok: false; error: string };
-type Run = (action: () => Promise<ActionResult>, onSuccess?: () => void) => void;
 
 const MINUTE_MS = 60_000;
 const DURATIONS = [30, 60, 90];
 const QUADRANT_LABELS = { 1: "Do first", 2: "Important", 3: "Due soon", 4: "Can wait" } as const;
 
-function form(values: Record<string, string>) {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
-
-function duration(total: number) {
-  const hours = Math.floor(total / 60);
-  const rest = total % 60;
-  return hours ? `${hours}h${rest ? ` ${rest}m` : ""}` : `${rest}m`;
-}
-
-export function PlanDay({ serverNow, limit, items, boxes, routine, schedules }: {
+export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, schedules }: {
   serverNow: number;
   limit: number;
   items: WaitingItem[];
   boxes: TodayBox[];
+  sessions: BoxSession[];
   routine: RoutineBlock[];
   schedules: { time: string; endTime: string | null }[];
 }) {
@@ -101,6 +85,7 @@ export function PlanDay({ serverNow, limit, items, boxes, routine, schedules }: 
         </p>
       )}
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
+      <SessionNotices sessions={sessions} todayBoxIds={boxes.map((box) => box.id)} pending={pending} run={run} />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
@@ -206,21 +191,7 @@ export function PlanDay({ serverNow, limit, items, boxes, routine, schedules }: 
             ) : (
               <ol className="space-y-3">
                 {boxes.map((box) => (
-                  <li key={box.id} className="bg-card rounded-xl border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" aria-hidden />{formatScheduleTimeRange(box.time, box.endTime)}</span>
-                      <ScheduleStatus status={box.status} />
-                    </div>
-                    <p className="mt-2 break-words font-semibold">{box.title}</p>
-                    {(box.status === "TODO" || box.status === "IN_PROGRESS") && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <Button type="button" size="sm" disabled={pending} aria-label={`Finish ${box.title}`}
-                          onClick={() => run(() => moveTask(form({ id: box.taskId, status: "COMPLETED" })))}><Check />Finish</Button>
-                        <Button type="button" size="sm" variant="outline" disabled={pending} aria-label={`Move ${box.title} to another day`}
-                          onClick={() => run(() => moveBoxToAnotherDay(form({ id: box.id })))}>Move to another day</Button>
-                      </div>
-                    )}
-                  </li>
+                  <BoxCard key={box.id} box={box} sessions={sessions.filter((session) => session.boxId === box.id)} serverNow={serverNow} pending={pending} run={run} />
                 ))}
               </ol>
             )}
