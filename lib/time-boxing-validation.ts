@@ -21,6 +21,9 @@ export const planAnswerSchema = z.object({
 export const planItemIdSchema = z.object({ id: z.uuid("Unknown task") });
 export const timeBoxIdSchema = z.object({ id: z.uuid("Unknown time box") });
 
+export const boxTimerSchema = z.object({ id: z.uuid("Unknown time box"), operation: z.enum(["start", "pause"]) });
+export const focusSessionIdSchema = z.object({ id: z.uuid("Unknown session") });
+
 export const dailyLimitSchema = z.object({
   limit: z.coerce.number().int().min(1, "Choose at least 1 task").max(DAILY_LIMIT_MAX, `Choose up to ${DAILY_LIMIT_MAX} tasks`),
 });

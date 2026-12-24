@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { createScheduleSchema, deleteScheduleSchema, updateScheduleSchema } from "@/lib/schedule-validation";
 import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
+import { stopBoxTimer } from "@/lib/focus-session";
 import { hasBoxStarted } from "@/lib/time-boxing";
 import type { TaskEventInput } from "@/lib/validators";
 
@@ -137,6 +138,7 @@ export async function updateSchedule(formData: FormData): Promise<ScheduleAction
       // A time box's plan follows edits only until it starts; afterwards the
       // original plan stays, so analytics compare against what was promised.
       const box = task.timeBox;
+      if (box && task.status === "IN_PROGRESS" && status !== task.status) await stopBoxTimer(tx, userId, task.id, now);
       if (box && !hasBoxStarted(task.status, box, now)) {
         await tx.timeBox.update({
           where: { id: box.id, userId },
@@ -170,7 +172,7 @@ export async function deleteSchedule(formData: FormData): Promise<ScheduleAction
     const result = await prisma.$transaction(async (tx): Promise<ScheduleActionResult> => {
       const schedule = await tx.schedule.findFirst({
         where: { id: parsed.data.id, userId, task: { userId, archivedAt: null } },
-        include: { task: true },
+        include: { task: { include: { timeBox: true } } },
       });
       if (!schedule) return { ok: false, error: "That schedule no longer exists." };
       const task = schedule.task;
@@ -180,6 +182,7 @@ export async function deleteSchedule(formData: FormData): Promise<ScheduleAction
         data: { archivedAt: now },
       });
       if (!updated.count) return { ok: false, error: "This schedule changed. Refresh and try again." };
+      if (task.timeBox && task.status === "IN_PROGRESS") await stopBoxTimer(tx, userId, task.id, now);
       await tx.taskEvent.create({
         data: { taskId: task.id, userId, type: "ARCHIVED", payload: { status: task.status }, createdAt: now },
       });

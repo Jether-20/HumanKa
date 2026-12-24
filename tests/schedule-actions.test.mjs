@@ -22,6 +22,7 @@ test("schedule/board status action enforces ownership, records transitions, and 
   let conflict = false;
   let expirySweeps = 0;
   const prisma = {
+    goalWorkSession: { async findFirst() { return null; } },
     task: {
       async findFirst({ where }) {
         if (where.id && where.id !== task.id) return null;
@@ -128,6 +129,7 @@ function editableSchedule() {
       async createMany({ data }) { events.push(...data); },
       async create({ data }) { events.push(data); },
     },
+    goalWorkSession: { async findFirst() { return null; } },
     timeBox: { async update({ data }) { Object.assign(task.timeBox, data); } },
     async $transaction(callback) { return callback(prisma); },
   };

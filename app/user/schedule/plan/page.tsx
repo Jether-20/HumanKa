@@ -6,6 +6,8 @@ import { prisma } from "@/db/prisma";
 import { boardDayStart } from "@/lib/board-day";
 import { calendarDayKey } from "@/lib/calendar";
 import { dayBoxesWhere, openSchedulesWhere, waitingItemsWhere } from "@/lib/day-plan";
+import { pauseIdleSession } from "@/lib/focus-session";
+import { minutes } from "@/lib/routine";
 import { getSession } from "@/lib/session";
 import { expireTasks } from "@/lib/task-expiry";
 import { ScheduleTabs } from "../schedule-tabs";
@@ -25,7 +27,7 @@ export default async function PlanPage() {
   // Unfinished boxes return to the waiting list once their task is Missed.
   await expireTasks(now, userId);
 
-  const [owner, items, boxes, routine, schedules] = await Promise.all([
+  const [owner, items, boxes, routine, schedules, sessions] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { dailyTaskLimit: true } }),
     prisma.planItem.findMany({
       where: waitingItemsWhere(userId),
@@ -38,7 +40,14 @@ export default async function PlanPage() {
     }),
     prisma.routineItem.findMany({ where: { userId }, select: { id: true, title: true, startTime: true, endTime: true, days: true } }),
     prisma.schedule.findMany({ where: openSchedulesWhere(userId, today), select: { time: true, endTime: true } }),
+    // Today's sessions, plus any earlier one still open or awaiting verification.
+    prisma.goalWorkSession.findMany({
+      where: { userId, timeBoxId: { not: null }, OR: [{ endedAt: null }, { pendingMs: { gt: 0 } }, { timeBox: { date: today } }] },
+      orderBy: { startedAt: "asc" },
+      include: { timeBox: { select: { task: { select: { title: true } } } } },
+    }),
   ]);
+  await pauseIdleSession(sessions.find((focus) => !focus.endedAt), now);
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -63,9 +72,13 @@ export default async function PlanPage() {
           taskId: task.id,
           title: task.title,
           status: task.status,
+          plannedMinutes: minutes(plannedEnd) - minutes(plannedStart),
           time: task.schedule?.time ?? plannedStart,
           endTime: task.schedule?.endTime ?? plannedEnd,
         })).sort((a, b) => a.time.localeCompare(b.time))}
+        sessions={sessions.map(({ timeBox, timeBoxId, id, elapsedMs, pendingMs, runningSince, lastActivityAt, endedAt }) => ({
+          id, boxId: timeBoxId!, title: timeBox!.task.title, elapsedMs, pendingMs, runningSince, lastActivityAt, open: !endedAt,
+        }))}
         routine={routine}
         schedules={schedules}
       />

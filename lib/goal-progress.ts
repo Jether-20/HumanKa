@@ -62,6 +62,22 @@ export function settleIdleSession(session: CountedSession & { pendingMs: number 
   return { ...counted, pendingMs: session.pendingMs + idle - IDLE_RESERVE_MS, runningSince: new Date(now), lastActivityAt: new Date(now) };
 }
 
+/** Ends a session now: reserved idle time is kept for verification, the rest is counted. */
+export function stoppedSession(session: CountedSession & { pendingMs: number }, now: Date) {
+  const settled = { ...session, ...settleIdleSession(session, now.getTime(), true) };
+  return { elapsedMs: sessionMilliseconds(settled, now.getTime()), pendingMs: settled.pendingMs, runningSince: null, endedAt: now };
+}
+
+type Verification = { mode: "all" | "none" } | { mode: "custom"; hours: number; minutes: number };
+
+/** The update for the user's verdict on reserved time. A running session keeps running from now. */
+export function verifiedSession(session: CountedSession & { pendingMs: number }, verify: Verification, now: Date) {
+  const counted = sessionMilliseconds(session, now.getTime());
+  const total = verify.mode === "custom" ? Math.min(counted + session.pendingMs, (verify.hours * 60 + verify.minutes) * 60_000)
+    : verify.mode === "all" ? counted + session.pendingMs : counted;
+  return { elapsedMs: total, pendingMs: 0, ...(session.runningSince ? { runningSince: now, lastActivityAt: now } : {}) };
+}
+
 export type GoalSort = "newest" | "target" | "progress";
 
 type ListedGoal = { title: string; createdAt: Date; targetDate: Date | null; completedAt: Date | null; milestones: MilestoneProgress[] };
@@ -92,7 +108,7 @@ export function isTimerOperation(operation: string): operation is TimerOperation
   return (TIMER_OPERATIONS as readonly string[]).includes(operation);
 }
 
-type TimerSession = { id: string; goalId: string; userId: string; startedAt: Date; runningSince: Date | null; lastActivityAt: Date | null; elapsedMs: number; pendingMs: number; endedAt: Date | null };
+type TimerSession = { id: string; goalId: string | null; userId: string; startedAt: Date; runningSince: Date | null; lastActivityAt: Date | null; elapsedMs: number; pendingMs: number; endedAt: Date | null };
 type TimerGoal = { id: string; userId: string; startedAt: Date | null; workSessions: TimerSession[] };
 
 /**
@@ -126,6 +142,11 @@ export function applyGoalTimer<G extends TimerGoal>(goals: G[], action: { operat
 
 export function goalCalendarDays(startDate: string, endDate: string) {
   return Math.max(0, Math.round((Date.parse(endDate.slice(0, 10)) - Date.parse(startDate.slice(0, 10))) / 86_400_000));
+}
+
+export function timerLabel(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 3600).toString().padStart(2, "0")}:${Math.floor(seconds / 60 % 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
 export function focusTime(milliseconds: number) {
