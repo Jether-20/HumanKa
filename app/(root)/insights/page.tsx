@@ -7,6 +7,7 @@ import { PendingInsights } from "@/components/insights/pending-insights";
 import { prisma } from "@/db/prisma";
 import { auth } from "@/lib/auth";
 import { computeInsights, type Insight } from "@/lib/insights";
+import { computeTimeBoxInsights } from "@/lib/time-box-insights";
 
 export const metadata: Metadata = {
   title: "Insights",
@@ -24,7 +25,7 @@ export default async function InsightsPage() {
   // Archived tasks are loaded too. Taking a card off the board does not take it
   // out of the history, and half of what is measured here is about tasks that
   // are already done with.
-  const [tasks, events] = await Promise.all([
+  const [tasks, events, boxes] = await Promise.all([
     prisma.task.findMany({
       where: { userId },
       select: {
@@ -39,13 +40,27 @@ export default async function InsightsPage() {
       select: { taskId: true, type: true, payload: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),
+    // Moved and deleted boxes stay in too: they are part of how planning went.
+    prisma.timeBox.findMany({
+      where: { userId },
+      select: {
+        itemId: true,
+        date: true,
+        plannedStart: true,
+        plannedEnd: true,
+        task: { select: { status: true, completedAt: true } },
+        workSessions: { select: { elapsedMs: true, pendingMs: true } },
+      },
+    }),
   ]);
 
   const timeZone = session.user.timeZone ?? "UTC";
-  const report = computeInsights({ tasks, events, timeZone, now: new Date() });
+  const now = new Date();
+  const report = computeInsights({ tasks, events, timeZone, now });
+  const insights = [...computeTimeBoxInsights(boxes, now), ...report.insights];
 
-  const ready = report.insights.filter(isReady);
-  const pending = report.insights.filter(
+  const ready = insights.filter(isReady);
+  const pending = insights.filter(
     (insight): insight is Extract<Insight, { ready: false }> => !insight.ready
   );
 
@@ -56,12 +71,12 @@ export default async function InsightsPage() {
         <p className="text-muted-foreground font-mono text-xs">
           {report.historyDays === 0
             ? "no history yet"
-            : `${report.historyDays}d of history · ${ready.length} of ${report.insights.length} ready`}
+            : `${report.historyDays}d of history · ${ready.length} of ${insights.length} ready`}
         </p>
       </div>
 
       <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed">
-        Every number here is derived from timestamps on your own board. Nothing
+        Every number here is derived from timestamps on your own board and time boxes. Nothing
         is inferred from anything you did not do inside the app.
       </p>
 

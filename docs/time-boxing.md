@@ -35,6 +35,19 @@ day. All days and times are Philippine time (UTC+8).
 - A finished box shows planned vs. actual time. Without a session it has no
   actual time.
 
+## Analytics
+
+`lib/time-box-insights.ts` adds three measures to the Analytics page. Each needs
+5 samples before it shows a number.
+
+- **Consistency:** past days on which every planned item was finished, out of
+  past days with a plan. Moving or deleting an unfinished box leaves that day
+  incomplete, unless the item was planned again and finished the same day.
+- **Overruns:** finished boxes whose timed focus exceeded the plan, and the
+  median excess. Boxes without a timer, or with unverified idle time, are out.
+- **Procrastination:** items finished after their first planned end, or planned
+  on two or more days, out of all items finished or planned on several days.
+
 ## Deployment
 
 Apply the migration together with the code; every user query reads the new
