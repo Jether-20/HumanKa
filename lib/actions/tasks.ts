@@ -24,6 +24,7 @@ const BOARD_PATH = "/dashboard";
 function revalidateTaskViews() {
   revalidatePath(BOARD_PATH);
   revalidatePath("/user/schedule");
+  revalidatePath("/user/schedule/plan");
 }
 
 /** The transaction client handed to `prisma.$transaction(async (tx) => ...)`. */

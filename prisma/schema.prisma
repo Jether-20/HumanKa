@@ -30,12 +30,16 @@ model User {
   /// IANA zone, captured once from the browser. Day and hour boundaries in the
   /// analytics are meaningless without it; null falls back to UTC.
   timeZone        String?
+  /// Most tasks a day's plan may hold; a check constraint keeps it at 1-5.
+  dailyTaskLimit  Int       @default(3)
   sessions        Session[]
   accounts        Account[]
   tasks           Task[]
   taskEvents      TaskEvent[]
   schedules       Schedule[]
   routineItems    RoutineItem[]
+  planItems       PlanItem[]
+  timeBoxes       TimeBox[]
   goals           Goal[]
   goalWorkSessions GoalWorkSession[]
   focusYearGoals  FocusYearGoal[]
@@ -85,6 +89,49 @@ model RoutineItem {
 
   @@index([userId])
   @@map("routine_item")
+}
+
+/// One line of a brain dump. It is not a board task, so it never expires. It is
+/// "waiting" while none of its boxes has an active or completed task; that is
+/// derived, so moves on the board and midnight expiry need no extra bookkeeping.
+model PlanItem {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String    @db.VarChar(200)
+  /// The two Eisenhower answers; null until the user answers.
+  dueSoon    Boolean?
+  matters    Boolean?
+  /// Not suggested before this Philippine day. Set by "Move to another day".
+  waitUntil  DateTime? @db.Date
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  boxes      TimeBox[]
+
+  @@index([userId, archivedAt])
+  @@map("plan_item")
+}
+
+/// One planned attempt at an item on one Philippine day. The linked task owns
+/// status and completion; its schedule owns the current time. These planned
+/// times freeze once the box starts, so analytics can compare plan and actual.
+model TimeBox {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId       String   @db.Uuid
+  item         PlanItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  taskId       String   @unique @db.Uuid
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  date         DateTime @db.Date
+  plannedStart String   @db.VarChar(5)
+  plannedEnd   String   @db.VarChar(5)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, date])
+  @@index([itemId])
+  @@map("time_box")
 }
 
 model Session {
@@ -160,6 +207,7 @@ model Task {
   updatedAt       DateTime    @updatedAt
   events          TaskEvent[]
   schedule        Schedule?
+  timeBox         TimeBox?
 
   @@index([userId, status, position])
   @@index([userId, startDate, dueDate])
