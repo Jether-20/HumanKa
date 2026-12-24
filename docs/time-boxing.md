@@ -37,7 +37,7 @@ day. All days and times are Philippine time (UTC+8).
 
 ## Analytics
 
-`lib/time-box-insights.ts` adds three measures to the Analytics page. Each needs
+`lib/time-box-insights.ts` adds four measures to the Analytics page. Each needs
 5 samples before it shows a number.
 
 - **Consistency:** past days on which every planned item was finished, out of
@@ -47,6 +47,10 @@ day. All days and times are Philippine time (UTC+8).
   median excess. Boxes without a timer, or with unverified idle time, are out.
 - **Procrastination:** items finished after their first planned end, or planned
   on two or more days, out of all items finished or planned on several days.
+- **Planning accuracy:** the median of actual time divided by the user's guess
+  over the last 20 timed boxes. From 1.1× up, Today's Plan offers a longer box.
+  Accepting keeps the original guess in `estimateMinutes`, so accepted
+  suggestions do not hide the habit they correct.
 
 ## Deployment
 

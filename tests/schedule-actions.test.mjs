@@ -225,10 +225,13 @@ test("deleting archives the linked task once while retaining completion and sche
 
 test("rescheduling moves a time box's plan only until the box starts", async () => {
   const f = editableSchedule();
-  f.task.timeBox = { id: randomUUID(), date: new Date("2099-09-24"), plannedStart: "10:50", plannedEnd: "12:00" };
+  f.task.timeBox = { id: randomUUID(), date: new Date("2099-09-24"), plannedStart: "10:50", plannedEnd: "12:00", estimateMinutes: 45 };
   f.task.status = "TODO";
+  assert.equal((await f.actions.updateSchedule(form({ ...f.values, time: "11:50", endTime: "13:00", status: "TODO" }))).ok, true);
+  assert.equal(f.task.timeBox.estimateMinutes, 45, "moving a box keeps its guess");
   assert.equal((await f.actions.updateSchedule(form({ ...f.values, time: "13:00", endTime: "14:00", status: "TODO" }))).ok, true);
   assert.deepEqual([f.task.timeBox.plannedStart, f.task.timeBox.plannedEnd], ["13:00", "14:00"]);
+  assert.equal(f.task.timeBox.estimateMinutes, null, "a new length replaces the guess");
   f.task.status = "IN_PROGRESS";
   assert.equal((await f.actions.updateSchedule(form({ ...f.values, time: "15:00", endTime: "16:00" }))).ok, true);
   assert.equal(f.schedule.time, "15:00");

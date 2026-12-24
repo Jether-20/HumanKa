@@ -48,6 +48,8 @@ export default async function InsightsPage() {
         date: true,
         plannedStart: true,
         plannedEnd: true,
+        estimateMinutes: true,
+        createdAt: true,
         task: { select: { status: true, completedAt: true } },
         workSessions: { select: { elapsedMs: true, pendingMs: true } },
       },

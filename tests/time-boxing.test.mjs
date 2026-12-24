@@ -118,6 +118,12 @@ test("saving a plan creates linked rows and enforces owner, limit, answers, and 
   assert.deepEqual([f.writes.boxes[0].plannedStart, f.writes.boxes[0].plannedEnd], ["10:00", "11:00"]);
   assert.equal(f.writes.boxes[0].date.toISOString().slice(0, 10), calendarDayKey(new Date()));
 
+  assert.equal(f.writes.boxes[0].estimateMinutes, null);
+  const stretched = planning({ waiting: [answered] });
+  assert.deepEqual(await stretched.actions.savePlan([{ ...slot, minutes: 90, estimate: 60 }]), { ok: true });
+  assert.equal(stretched.writes.boxes[0].plannedEnd, "11:30");
+  assert.equal(stretched.writes.boxes[0].estimateMinutes, 60);
+
   const rejected = [
     [{ waiting: [answered], planned: 3 }, slot],
     [{ waiting: [] }, slot],
@@ -170,6 +176,7 @@ test("the migration applies and its constraints hold", async () => {
     await assert.rejects(insert("09:00"), { code: "23514" });
     await insert("11:00");
     await assert.rejects(insert("11:00"), { code: "23505" });
+    for (const estimate of [4, 721]) await assert.rejects(db.query(`UPDATE time_box SET "estimateMinutes" = $1`, [estimate]), { code: "23514" });
   } finally {
     await db.close();
   }

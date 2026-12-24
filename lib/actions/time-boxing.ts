@@ -143,7 +143,9 @@ export async function savePlan(boxes: unknown): Promise<PlanActionResult> {
 
       const routine = await tx.routineItem.findMany({ where: { userId } });
       const schedules = await tx.schedule.findMany({ where: openSchedulesWhere(userId, today), select: { time: true, endTime: true } });
-      const slots = parsed.data.map(({ id, start, minutes }) => ({ id, start, end: start + minutes }));
+      const slots = parsed.data.map(({ id, start, minutes, estimate }) => ({
+        id, start, end: start + minutes, estimateMinutes: estimate === minutes ? null : estimate ?? null,
+      }));
       if (!slotsAreFree(slots, busyIntervals(routine, schedules, now), now)) {
         return { ok: false, error: "Your free time changed. Check the updated times and confirm again." };
       }
@@ -153,7 +155,7 @@ export async function savePlan(boxes: unknown): Promise<PlanActionResult> {
         const item = byId.get(slot.id)!;
         const rank = quadrant(item);
         if (rank === null) return { ok: false, error: `Answer both questions for "${item.title}" first.` };
-        rows.push({ item, taskId: randomUUID(), priority: quadrantPriority(rank), time: timeOf(slot.start), endTime: timeOf(slot.end) });
+        rows.push({ item, taskId: randomUUID(), priority: quadrantPriority(rank), time: timeOf(slot.start), endTime: timeOf(slot.end), estimateMinutes: slot.estimateMinutes });
       }
       // Four bulk inserts: nested creates would cost several round trips per box.
       await tx.task.createMany({ data: rows.map(({ item, taskId, priority, time }) => ({
@@ -162,8 +164,8 @@ export async function savePlan(boxes: unknown): Promise<PlanActionResult> {
       await tx.schedule.createMany({ data: rows.map(({ item, taskId, priority, time, endTime }) => ({
         userId, taskId, title: item.title, priority, date: today, time, endTime,
       })) });
-      await tx.timeBox.createMany({ data: rows.map(({ item, taskId, time, endTime }) => ({
-        userId, taskId, itemId: item.id, date: today, plannedStart: time, plannedEnd: endTime,
+      await tx.timeBox.createMany({ data: rows.map(({ item, taskId, time, endTime, estimateMinutes }) => ({
+        userId, taskId, itemId: item.id, date: today, plannedStart: time, plannedEnd: endTime, estimateMinutes,
       })) });
       await tx.taskEvent.createMany({ data: rows.map(({ item, taskId, priority }) => ({
         taskId, userId, type: "CREATED" as const, payload: { title: item.title, status: "TODO", priority }, createdAt: now,

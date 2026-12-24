@@ -23,6 +23,13 @@ const UNKNOWN_END_MINUTES = 60;
 export type Interval = { start: number; end: number };
 export type Slot = Interval & { id: string };
 
+/** A guess stretched by how long boxes really take, up to the next five minutes. */
+export function stretchedLength(estimate: number, factor: number): number {
+  // Trim float noise first: 50 * 1.1 is 55.00000000000001, which must stay 55.
+  const exact = Number((estimate * factor).toFixed(6));
+  return Math.min(MAX_BOX_MINUTES, Math.ceil(exact / 5) * 5);
+}
+
 export type RankableItem = {
   id: string;
   dueSoon: boolean | null;

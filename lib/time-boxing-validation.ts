@@ -31,6 +31,7 @@ export const dailyLimitSchema = z.object({
 export const savePlanSchema = z.array(z.object({
   id: z.uuid("Unknown task"),
   start: z.number().int().min(0).max(1439),
+  estimate: z.number().int().min(MIN_BOX_MINUTES).max(MAX_BOX_MINUTES).optional(),
   minutes: z.number().int()
     .min(MIN_BOX_MINUTES, `A box needs at least ${MIN_BOX_MINUTES} minutes`)
     .max(MAX_BOX_MINUTES, `A box can be up to ${MAX_BOX_MINUTES} minutes`),
