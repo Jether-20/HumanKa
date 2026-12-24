@@ -2,21 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
-const { computeTimeBoxInsights } = typescriptLoader()("lib/time-box-insights.ts");
+const load = typescriptLoader();
+const { computeTimeBoxInsights, underestimate } = load("lib/time-box-insights.ts");
+const { stretchedLength } = load("lib/time-boxing.ts");
 
 const now = new Date("2026-12-20T12:00:00+08:00");
 /** A 10:00-11:00 box. `done` is the Manila time it was finished, if it was. */
-function box(itemId, day, { done, timed, pendingMs = 0, status = "MISSED" } = {}) {
+function box(itemId, day, { done, timed, pendingMs = 0, status = "MISSED", estimate = null, order = 0 } = {}) {
   const date = `2026-12-${day}`;
   return {
     itemId, date: new Date(date), plannedStart: "10:00", plannedEnd: "11:00",
+    estimateMinutes: estimate, createdAt: new Date(order),
     task: done ? { status: "COMPLETED", completedAt: new Date(`${date}T${done}:00+08:00`) } : { status, completedAt: null },
     workSessions: timed === undefined ? [] : [{ elapsedMs: timed * 60_000, pendingMs }],
   };
 }
 function measure(boxes) {
-  const [consistency, overruns, procrastination] = computeTimeBoxInsights(boxes, now);
-  return { consistency, overruns, procrastination };
+  const [consistency, overruns, procrastination, accuracy] = computeTimeBoxInsights(boxes, now);
+  return { consistency, overruns, procrastination, accuracy };
 }
 
 test("without enough data each measure says what it still needs", () => {
@@ -63,4 +66,25 @@ test("procrastination counts late and moved tasks once each", () => {
   ]);
   assert.equal(procrastination.value, "50%");
   assert.match(procrastination.sentence, /Of 6 planned tasks, 2 were finished after their first planned time and 2 tasks were planned/);
+});
+
+test("planning accuracy learns from recent guesses and ignores small misses", () => {
+  const timed = (count, minutes, extra = {}) => Array.from({ length: count }, (_, index) =>
+    box(`${minutes}-${index}`, "10", { done: "10:30", timed: minutes, order: index, ...extra }));
+  assert.equal(underestimate(timed(4, 90)), null, "too few boxes");
+  assert.deepEqual(underestimate(timed(5, 90)), { count: 5, factor: 1.5 });
+  assert.equal(underestimate(timed(5, 65)), null, "close enough");
+  assert.equal(underestimate(timed(5, 30)), null, "never suggests shorter boxes");
+  // Boxes stretched to 60 minutes from a 40-minute guess still count as underestimates.
+  assert.equal(underestimate(timed(5, 60, { estimate: 40 })).factor, 1.5);
+  // Twenty newer accurate boxes outweigh an old habit.
+  assert.equal(underestimate([...timed(30, 120), ...timed(20, 60).map((entry) => ({ ...entry, createdAt: new Date(1000) }))]), null);
+  assert.equal(measure(timed(5, 90)).accuracy.value, "1.5×");
+});
+
+test("a stretched length rounds up to five minutes within the box limit", () => {
+  assert.equal(stretchedLength(60, 1.5), 90);
+  assert.equal(stretchedLength(50, 1.1), 55);
+  assert.equal(stretchedLength(60, 1.1), 70);
+  assert.equal(stretchedLength(700, 2), 720);
 });

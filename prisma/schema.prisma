@@ -127,6 +127,10 @@ model TimeBox {
   date         DateTime @db.Date
   plannedStart String   @db.VarChar(5)
   plannedEnd   String   @db.VarChar(5)
+  /// The user's own guess when the box was planned longer on suggestion; null
+  /// when it equals the planned length. Accuracy is learned from the guess, so
+  /// accepting a suggestion does not make the habit look fixed.
+  estimateMinutes Int?
   createdAt    DateTime @default(now())
   workSessions GoalWorkSession[]
 

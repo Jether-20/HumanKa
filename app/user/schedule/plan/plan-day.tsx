@@ -13,8 +13,9 @@ import { manilaWeekday, routineForDay, type RoutineBlock } from "@/lib/routine";
 import { formatScheduleTimeRange } from "@/lib/schedule-calendar";
 import {
   busyIntervals, DAILY_LIMIT_MAX, DEFAULT_BOX_MINUTES, fitBoxes, freeGaps, MAX_BOX_MINUTES, MIN_BOX_MINUTES,
-  quadrant, rankItems, timeOf, type RankableItem,
+  quadrant, rankItems, stretchedLength, timeOf, type RankableItem,
 } from "@/lib/time-boxing";
+import type { Underestimate } from "@/lib/time-box-insights";
 import { BoxCard, duration, form, SessionNotices, type BoxSession, type Run, type TodayBox } from "./box-card";
 
 type WaitingItem = RankableItem & { title: string; later: boolean };
@@ -23,12 +24,13 @@ const MINUTE_MS = 60_000;
 const DURATIONS = [30, 60, 90];
 const QUADRANT_LABELS = { 1: "Do first", 2: "Important", 3: "Due soon", 4: "Can wait" } as const;
 
-export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, schedules }: {
+export function PlanDay({ serverNow, limit, items, boxes, sessions, habit, routine, schedules }: {
   serverNow: number;
   limit: number;
   items: WaitingItem[];
   boxes: TodayBox[];
   sessions: BoxSession[];
+  habit: Underestimate | null;
   routine: RoutineBlock[];
   schedules: { time: string; endTime: string | null }[];
 }) {
@@ -45,6 +47,8 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, sch
   // Null follows the suggestion, which keeps updating as questions are answered.
   const [picked, setPicked] = useState<string[] | null>(null);
   const [lengths, setLengths] = useState<Record<string, number>>({});
+  // Tasks whose guess is stretched by the learned habit. The guess itself is kept.
+  const [stretched, setStretched] = useState<Record<string, boolean>>({});
   const dumpRef = useRef<HTMLFormElement>(null);
 
   const run: Run = (action, onSuccess) => {
@@ -70,7 +74,8 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, sch
 
   const busy = busyIntervals(routine, schedules, now);
   const free = freeGaps(busy, now).reduce((total, gap) => total + gap.end - gap.start, 0);
-  const lengthOf = (id: string) => lengths[id] ?? DEFAULT_BOX_MINUTES;
+  const guessOf = (id: string) => lengths[id] ?? DEFAULT_BOX_MINUTES;
+  const lengthOf = (id: string) => habit && stretched[id] && validLength(guessOf(id)) ? stretchedLength(guessOf(id), habit.factor) : guessOf(id);
   const validLength = (value: number) => Number.isInteger(value) && value >= MIN_BOX_MINUTES && value <= MAX_BOX_MINUTES;
   const { placed } = fitBoxes(chosen.filter((item) => validLength(lengthOf(item.id))).map((item) => ({ id: item.id, minutes: lengthOf(item.id) })), busy, now);
   const slotFor = new Map(placed.map((slot) => [slot.id, slot]));
@@ -143,6 +148,7 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, sch
                 {chosen.map((item) => {
                   const slot = slotFor.get(item.id);
                   const length = lengthOf(item.id);
+                  const guess = guessOf(item.id);
                   return (
                     <li key={item.id} className="rounded-lg border p-3">
                       <div className="flex items-start justify-between gap-2">
@@ -161,13 +167,24 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, sch
                       </div>
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         {DURATIONS.map((value) => (
-                          <Button key={value} type="button" size="sm" variant={length === value ? "default" : "outline"} aria-pressed={length === value} disabled={pending}
+                          <Button key={value} type="button" size="sm" variant={guess === value ? "default" : "outline"} aria-pressed={guess === value} disabled={pending}
                             onClick={() => setLengths((current) => ({ ...current, [item.id]: value }))}>{value}m</Button>
                         ))}
-                        <Input type="number" min={MIN_BOX_MINUTES} max={MAX_BOX_MINUTES} step={5} value={length || ""} disabled={pending} aria-label={`Minutes for ${item.title}`} className="h-8 w-20"
+                        <Input type="number" min={MIN_BOX_MINUTES} max={MAX_BOX_MINUTES} step={5} value={guess || ""} disabled={pending} aria-label={`Minutes for ${item.title}`} className="h-8 w-20"
                           onChange={(event) => { const value = event.target.valueAsNumber || 0; setLengths((current) => ({ ...current, [item.id]: value })); }} />
                         <span className="text-muted-foreground text-xs">minutes</span>
                       </div>
+                      {habit && validLength(guess) && stretchedLength(guess, habit.factor) > guess && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs">
+                          <p>{stretched[item.id]
+                            ? `Boxed for ${duration(length)}. Your guess was ${duration(guess)}.`
+                            : `Your last ${habit.count} timed boxes took about ${habit.factor.toFixed(1)}× your guess.`}</p>
+                          <Button type="button" size="sm" variant="outline" disabled={pending}
+                            onClick={() => setStretched((current) => ({ ...current, [item.id]: !current[item.id] }))}>
+                            {stretched[item.id] ? `Use ${duration(guess)}` : `Use ${duration(stretchedLength(guess, habit.factor))}`}
+                          </Button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
@@ -176,7 +193,7 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, routine, sch
 
             <div className="flex flex-wrap gap-2">
               <Button type="button" disabled={pending || placed.length === 0}
-                onClick={() => run(() => savePlan(placed.map(({ id, start, end }) => ({ id, start, minutes: end - start }))), () => setPicked(null))}>
+                onClick={() => run(() => savePlan(placed.map(({ id, start, end }) => ({ id, start, minutes: end - start, estimate: guessOf(id) }))), () => setPicked(null))}>
                 {pending ? <Loader2 className="animate-spin" /> : <CalendarClock />}
                 {placed.length ? `Box ${placed.length} task${placed.length === 1 ? "" : "s"}` : "Box tasks"}
               </Button>

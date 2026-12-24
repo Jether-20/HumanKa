@@ -9,6 +9,7 @@ import { createScheduleSchema, deleteScheduleSchema, updateScheduleSchema } from
 import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
 import { stopBoxTimer } from "@/lib/focus-session";
+import { minutes } from "@/lib/routine";
 import { hasBoxStarted } from "@/lib/time-boxing";
 import type { TaskEventInput } from "@/lib/validators";
 
@@ -142,7 +143,11 @@ export async function updateSchedule(formData: FormData): Promise<ScheduleAction
       if (box && !hasBoxStarted(task.status, box, now)) {
         await tx.timeBox.update({
           where: { id: box.id, userId },
-          data: { date: startDate, plannedStart: time, plannedEnd: endTime },
+          data: {
+            date: startDate, plannedStart: time, plannedEnd: endTime,
+            // A new length is a new guess; only moving the box keeps the old one.
+            ...(minutes(endTime) - minutes(time) !== minutes(box.plannedEnd) - minutes(box.plannedStart) ? { estimateMinutes: null } : {}),
+          },
         });
       }
       await tx.taskEvent.createMany({
