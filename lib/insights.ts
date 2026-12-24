@@ -49,7 +49,7 @@ export type InsightsReport = {
  * The landing page promises the app will say so instead of showing a number, so
  * each insight reports what it is still missing.
  */
-const MIN_SAMPLE = 5;
+export const MIN_SAMPLE = 5;
 const DAY_MS = 86_400_000;
 /** A task started this far into its available time counts as a late start. */
 const LATE_START_FRACTION = 0.8;
@@ -115,7 +115,7 @@ function shiftMonth(key: string, months: number): string {
 /*                                  Utilities                                  */
 /* -------------------------------------------------------------------------- */
 
-function median(values: number[]): number {
+export function median(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -137,11 +137,11 @@ export function formatSpan(ms: number): string {
 }
 
 /** English plural for a count, so a sentence never reads "1 deadlines". */
-function plural(count: number, noun: string): string {
+export function plural(count: number, noun: string): string {
   return count === 1 ? noun : `${noun}s`;
 }
 
-function shortfall(label: string, have: number): string {
+export function shortfall(label: string, have: number): string {
   return `needs ${MIN_SAMPLE} ${label} — you have ${have}`;
 }
 
