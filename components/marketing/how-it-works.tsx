@@ -1,5 +1,6 @@
 import { Check, Clock3 } from "lucide-react";
 
+import { Reveal } from "@/components/marketing/reveal";
 import { Eyebrow, Section, SectionHeading } from "@/components/marketing/section";
 
 const TASKS = [
@@ -12,7 +13,7 @@ export function HowItWorks() {
   return (
     <Section className="border-t">
       <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
-        <div className="order-2 rounded-2xl border bg-card p-5 lg:order-1">
+        <Reveal className="order-2 rounded-2xl border bg-card p-5 lg:order-1">
           <div className="flex items-center justify-between border-b pb-4">
             <div><p className="text-muted-foreground text-xs tracking-widest uppercase">Today</p><p className="mt-1 text-xl font-semibold">Thursday, September 10</p></div>
             <span className="bg-delta/10 text-delta rounded-full px-3 py-1 text-xs">3 planned</span>
@@ -30,12 +31,12 @@ export function HowItWorks() {
               </div>
             ))}
           </div>
-        </div>
-        <div className="order-1 lg:order-2">
+        </Reveal>
+        <Reveal delay={120} className="order-1 lg:order-2">
           <Eyebrow>Today</Eyebrow>
           <SectionHeading>See what needs your attention today.</SectionHeading>
           <p className="text-muted-foreground mt-6 text-lg leading-relaxed">Start each day with a focused list drawn from your plans—not another overwhelming backlog. Finish one thing, then move to the next.</p>
-        </div>
+        </Reveal>
       </div>
     </Section>
   );

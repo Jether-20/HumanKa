@@ -10,23 +10,23 @@ export function Hero() {
   return (
     <section className="mx-auto max-w-6xl px-4 pt-20 pb-24 sm:px-6 sm:pt-28 sm:pb-32">
       <div className="mx-auto max-w-4xl text-center">
-        <Eyebrow className="justify-center">Goals · Tasks · Planning</Eyebrow>
-        <h1 className="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+        <Eyebrow className="motion-safe:animate-log-in justify-center">Goals · Tasks · Planning</Eyebrow>
+        <h1 className="motion-safe:animate-log-in mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl [animation-delay:100ms]">
           <span className="block">Less planning.</span>
           <span className="block">More <span className="text-primary">“human ka.”</span></span>
         </h1>
-        <p className="text-muted-foreground mx-auto mt-7 max-w-2xl text-lg leading-relaxed sm:text-xl">
+        <p className="text-muted-foreground motion-safe:animate-log-in mx-auto mt-7 max-w-2xl text-lg leading-relaxed [animation-delay:200ms] sm:text-xl">
           You’re not lazy, you’re just overwhelmed. HumanKa breaks your goals
           into small, clear steps, so starting feels easy and finishing feels
           natural.
         </p>
-        <div className="mt-9 flex flex-wrap justify-center gap-3">
+        <div className="motion-safe:animate-log-in mt-9 flex flex-wrap justify-center gap-3 [animation-delay:300ms]">
           <Button asChild size="lg"><Link href="/sign-up">Start planning</Link></Button>
-          <Button asChild size="lg" variant="outline"><Link href="#how-it-works">See how it works</Link></Button>
+          <Button asChild size="lg" variant="outline"><a href="#how-it-works">See how it works</a></Button>
         </div>
       </div>
 
-      <div className="bg-card relative mx-auto mt-16 max-w-5xl overflow-hidden rounded-2xl border p-3 shadow-2xl shadow-black/20 sm:p-5">
+      <div className="bg-card motion-safe:animate-log-in relative mx-auto mt-16 max-w-5xl overflow-hidden rounded-2xl border p-3 shadow-2xl shadow-black/20 [animation-delay:450ms] sm:p-5">
         <div className="grid gap-3 lg:grid-cols-[0.8fr_1.2fr]">
           <div className="space-y-3">
             <div className="rounded-xl border bg-background p-5">
