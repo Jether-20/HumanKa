@@ -50,11 +50,11 @@ export function Hero() {
               <div className="flex items-center gap-2 text-sm font-medium"><CalendarDays className="text-delta size-4" /> This week</div>
               <span className="text-muted-foreground font-mono text-xs">SEP 7–11</span>
             </div>
-            <div className="mt-6 grid grid-cols-5 gap-2">
+            <div className="mt-6 grid gap-2 sm:grid-cols-5">
               {DAYS.map((day, index) => (
-                <div key={day} className="min-w-0">
-                  <p className={`text-center font-mono text-[0.65rem] ${index === 2 ? "text-delta" : "text-muted-foreground"}`}>{day}</p>
-                  <div className={`mt-2 min-h-52 rounded-lg border p-2 ${index === 2 ? "border-delta/50 bg-delta/5" : "bg-card"}`}>
+                <div key={day} className="flex min-w-0 items-center gap-3 sm:block">
+                  <p className={`w-8 shrink-0 font-mono text-[0.65rem] sm:w-auto sm:text-center ${index === 2 ? "text-delta" : "text-muted-foreground"}`}>{day}</p>
+                  <div className={`min-w-0 flex-1 rounded-lg border p-2 sm:mt-2 sm:min-h-52 ${index === 2 ? "border-delta/50 bg-delta/5" : "bg-card"}`}>
                     {index === 0 ? <Task label="Pick projects" /> : null}
                     {index === 1 ? <Task label="Outline copy" /> : null}
                     {index === 2 ? <Task label="Write case studies" active /> : null}
@@ -72,5 +72,5 @@ export function Hero() {
 }
 
 function Task({ label, active = false }: { label: string; active?: boolean }) {
-  return <div className={`rounded-md border p-2 text-[0.7rem] leading-snug sm:text-xs ${active ? "border-delta/40 bg-delta/10" : "bg-background"}`}>{label}</div>;
+  return <div className={`rounded-md border px-1.5 py-2 text-[0.7rem] leading-snug xl:text-xs ${active ? "border-delta/40 bg-delta/10" : "bg-background"}`}>{label}</div>;
 }
