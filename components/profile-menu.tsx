@@ -20,6 +20,7 @@ export function ProfileMenu({ name, email, image }: ProfileMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const [failedImage, setFailedImage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -48,10 +49,19 @@ export function ProfileMenu({ name, email, image }: ProfileMenuProps) {
 
   async function handleSignOut() {
     setPending(true);
+    setSignOutFailed(false);
     try {
-      await authClient.signOut();
+      // The client returns HTTP failures as `error` instead of throwing. The
+      // session is still alive then, so /sign-in would bounce straight back.
+      const { error } = await authClient.signOut();
+      if (error) {
+        setSignOutFailed(true);
+        return;
+      }
       router.push("/sign-in");
       router.refresh();
+    } catch {
+      setSignOutFailed(true);
     } finally {
       setPending(false);
     }
@@ -125,6 +135,11 @@ export function ProfileMenu({ name, email, image }: ProfileMenuProps) {
               )}
               Logout
             </button>
+            {signOutFailed ? (
+              <p role="alert" className="text-destructive px-2 py-1.5 text-xs">
+                Could not log out. Please try again.
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
