@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 
+import { Analytics } from "@/components/marketing/analytics";
 import { ClosingCta } from "@/components/marketing/closing-cta";
 import { Features } from "@/components/marketing/features";
 import { Hero } from "@/components/marketing/hero";
 import { HowItWorks } from "@/components/marketing/how-it-works";
 import { Insights } from "@/components/marketing/insights";
 import { Problem } from "@/components/marketing/problem";
+import { Routine } from "@/components/marketing/routine";
+import { TimeBoxing } from "@/components/marketing/time-boxing";
 
 const title = "HumanKa — Turn your goals into a plan";
 const description =
@@ -30,7 +33,10 @@ export default function LandingPage() {
       <Problem />
       <Features />
       <HowItWorks />
+      <TimeBoxing />
+      <Routine />
       <Insights />
+      <Analytics />
       <ClosingCta />
     </>
   );
