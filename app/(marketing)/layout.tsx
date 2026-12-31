@@ -36,7 +36,11 @@ export default async function MarketingLayout({
               <Link href="/sign-in">Sign in</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/sign-up">Start planning</Link>
+              <Link href="/sign-up">
+                {/* The full label crowds the header on narrow phones. */}
+                <span className="max-[390px]:hidden">Start planning</span>
+                <span className="min-[390px]:hidden">Start</span>
+              </Link>
             </Button>
           </div>
         </div>
