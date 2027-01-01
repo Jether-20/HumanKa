@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { deleteSchedule } from "@/lib/actions/schedules";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
 import { formatScheduleTimeRange } from "@/lib/schedule-calendar";
+import { isUnfinished } from "@/lib/task-lifecycle";
 import { cn } from "@/lib/utils";
 import { ScheduleStatus } from "./schedule-status";
 import type { ScheduleCalendarItem } from "./schedule-week";
@@ -25,13 +26,14 @@ export function ScheduleCard({ schedule, today, onEdit }: {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const completed = schedule.status === "COMPLETED";
+  const unfinished = !schedule.archived && isUnfinished(schedule.status, schedule.endDate, today);
   const editable = schedule.endDate >= today && schedule.status !== "MISSED" && !completed && !schedule.archived;
 
   return (
     <li className="bg-card rounded-xl border p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <span className="text-brand flex items-center gap-2 text-sm font-medium"><Clock className="size-4" />{formatScheduleTimeRange(schedule.time, schedule.endTime)}</span>
-        <ScheduleStatus status={schedule.status} />
+        <ScheduleStatus status={schedule.status} unfinished={unfinished} />
       </div>
       <h3 className="break-words font-semibold">{schedule.title}</h3>
       <p className="text-muted-foreground mt-1 text-xs">
@@ -46,7 +48,7 @@ export function ScheduleCard({ schedule, today, onEdit }: {
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={!editable || pending} onClick={onEdit}
             // Keep pointer events on a disabled Edit so hover shows the not-allowed cursor and the read-only tooltip.
-            className="disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-background disabled:hover:text-foreground" aria-label={`Edit ${schedule.title}`} title={!editable ? (completed ? "Completed schedules are read-only" : "Past schedules are read-only") : undefined}>
+            className="disabled:pointer-events-auto disabled:cursor-not-allowed disabled:hover:bg-background disabled:hover:text-foreground" aria-label={`Edit ${schedule.title}`} title={!editable ? (completed ? "Completed schedules are read-only" : unfinished ? "Choose Continue today on the Board to edit this" : "Past schedules are read-only") : undefined}>
             <Pencil className="size-3.5" />Edit
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={pending} aria-label={`Delete ${schedule.title}`}

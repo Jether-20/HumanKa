@@ -95,7 +95,6 @@ function planning({ limit = 3, planned = 0, waiting, schedules = [], box = null 
   const actions = typescriptLoader({
     "@/db/prisma": { prisma },
     "@/lib/auth": { auth: { api: { getSession: async () => state.session } } },
-    "@/lib/task-expiry": { expireTasks: async () => 0 },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath() {} },
   })("lib/actions/time-boxing.ts");

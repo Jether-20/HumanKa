@@ -7,8 +7,10 @@ day. All days and times are Philippine time (UTC+8).
 - **TimeBox** is one attempt at an item on one day. It links to a normal Task
   and Schedule, so the box appears in Week and on the Kanban board.
 - An item is waiting while it has no active or completed box. This is derived
-  from the linked tasks. Finishing on the board, deleting the schedule, and
-  midnight expiry therefore all work without separate bookkeeping.
+  from the linked tasks. Finishing or archiving on the board and deleting
+  the schedule therefore work without separate bookkeeping.
+- A box not finished on its day stays active on the board past midnight, so its
+  item does not return to the waiting list until the user archives it there.
 - Ranking: due and matters, matters, due, neither. Ties go to the item planned
   on the most days, then the oldest. Items need both answers to be suggested.
 - Busy time is today's Daily Routine, last night's overnight blocks, and open
@@ -54,7 +56,8 @@ day. All days and times are Philippine time (UTC+8).
 `lib/time-box-insights.ts` adds four measures to the Analytics page. Each needs
 5 samples before it shows a number.
 
-- **Consistency:** past days on which every planned item was finished, out of
+- **Consistency:** past days on which every planned item was finished that same
+  day, out of
   past days with a plan. Moving or deleting an unfinished box leaves that day
   incomplete, unless the item was planned again and finished the same day.
 - **Overruns:** finished boxes whose timed focus exceeded the plan, and the

@@ -206,7 +206,6 @@ test("direct server actions reject unverified sessions before database writes", 
     "@/lib/auth": { auth: { api: { getSession: async () => ({ user: { id: randomUUID(), role: "user", emailVerified: false } }) } } },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath() { throw new Error("Unexpected write"); } },
-    "@/lib/task-expiry": { expireTasks() { throw new Error("Unexpected database access"); } },
   });
   assert.equal((await load("lib/actions/tasks.ts").moveTask(new FormData())).ok, false);
   assert.equal((await load("lib/actions/schedules.ts").createSchedule(new FormData())).ok, false);

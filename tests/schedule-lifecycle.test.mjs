@@ -3,14 +3,13 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { empty, sqltag } from "@prisma/client/runtime/client";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
 const load = typescriptLoader();
 const { createScheduleSchema, updateScheduleSchema } = load("lib/schedule-validation.ts");
 const { formatScheduleTimeRange } = load("lib/schedule-calendar.ts");
 const { moveTaskSchema } = load("lib/validators.ts");
-const { scheduleIncludesDay, isTaskExpired } = load("lib/task-lifecycle.ts");
+const { scheduleIncludesDay, isUnfinished } = load("lib/task-lifecycle.ts");
 
 test("schedule dates are required, ordered, real dates; MISSED cannot be submitted", () => {
   const input = { title: "Plan", notes: "", date: "2099-09-24", endDate: "2099-09-26", time: "10:50", endTime: "12:00", priority: "HIGH", status: "IN_PROGRESS" };
@@ -24,15 +23,18 @@ test("schedule dates are required, ordered, real dates; MISSED cannot be submitt
   }
 });
 
-test("date ranges include both endpoints and expire only on the next day", () => {
+test("date ranges include both endpoints, and an open task is unfinished only from the next day", () => {
   for (const day of ["2026-09-24", "2026-09-25", "2026-09-26"]) {
     assert.equal(scheduleIncludesDay("2026-09-24", "2026-09-26", day), true);
   }
   for (const day of ["2026-09-23", "2026-09-27"]) {
     assert.equal(scheduleIncludesDay("2026-09-24", "2026-09-26", day), false);
   }
-  assert.equal(isTaskExpired("2026-12-31", "2026-12-31"), false);
-  assert.equal(isTaskExpired("2026-12-31", "2027-01-01"), true);
+  for (const status of ["TODO", "IN_PROGRESS"]) {
+    assert.equal(isUnfinished(status, "2026-12-31", "2026-12-31"), false);
+    assert.equal(isUnfinished(status, "2026-12-31", "2027-01-01"), true);
+  }
+  for (const status of ["COMPLETED", "MISSED"]) assert.equal(isUnfinished(status, "2026-12-31", "2027-01-01"), false);
 });
 
 test("add and edit require a valid end time after the start time", () => {
@@ -49,7 +51,7 @@ test("add and edit require a valid end time after the start time", () => {
   assert.equal(formatScheduleTimeRange("10:50", null), "10:50 AM");
 });
 
-test("PostgreSQL migrations preserve existing data and midnight expiry records history exactly once", async () => {
+test("PostgreSQL migrations preserve existing data", async () => {
   // This database is in memory. No DATABASE_URL, account, or remote data is used.
   const db = new PGlite();
   try {
@@ -86,44 +88,7 @@ test("PostgreSQL migrations preserve existing data and midnight expiry records h
     await db.query(`UPDATE schedule SET "endTime" = '12:00' WHERE id = $1`, [scheduleId]);
     assert.equal((await db.query(`SELECT "endTime" FROM schedule WHERE id = $1`, [scheduleId])).rows[0].endTime, "12:00");
 
-    async function insertTask(status, endDate, options = {}) {
-      const id = randomUUID();
-      await db.query(`INSERT INTO task (id, "userId", title, position, status, "startDate", "dueDate", "archivedAt", "updatedAt") VALUES ($1, $2, 'Task', 0, $3, '2026-09-24', $4, $5, NOW())`, [id, options.userId ?? userId, status, endDate, options.archived ? new Date() : null]);
-      return id;
-    }
-    const progress = await insertTask("IN_PROGRESS", "2026-09-24");
-    const completed = await insertTask("COMPLETED", "2026-09-24");
-    const spanning = await insertTask("IN_PROGRESS", "2026-09-26");
-    const archived = await insertTask("TODO", "2026-09-24", { archived: true });
-    const other = await insertTask("TODO", "2026-09-24", { userId: otherUserId });
-    const prisma = {
-      async $executeRaw(strings, ...values) {
-        const sql = sqltag(strings, ...values);
-        const result = await db.query(sql.text, sql.values);
-        return result.affectedRows;
-      },
-    };
-    const { expireTasks } = typescriptLoader({
-      "@/db/prisma": { prisma },
-      "@/generated/prisma/client": { Prisma: { sql: sqltag, empty } },
-    })("lib/task-expiry.ts");
-    assert.equal(await expireTasks(new Date("2026-09-24T15:59:59.999Z"), userId), 0);
-    assert.equal(await expireTasks(new Date("2026-09-24T16:00:00.000Z"), userId), 3);
-    assert.equal(await expireTasks(new Date("2026-09-24T16:00:01.000Z"), userId), 0);
-    const statuses = new Map((await db.query(`SELECT id, status FROM task`)).rows.map((row) => [row.id, row.status]));
-    for (const id of [legacyId, linked.id, progress]) assert.equal(statuses.get(id), "MISSED");
-    assert.equal(statuses.get(completed), "COMPLETED");
-    assert.equal(statuses.get(spanning), "IN_PROGRESS");
-    assert.equal(statuses.get(archived), "TODO");
-    assert.equal(statuses.get(other), "TODO");
-    const events = (await db.query(`SELECT payload, "createdAt" AT TIME ZONE 'UTC' AS "createdAt" FROM task_event WHERE "taskId" = $1 AND type = 'MOVED'`, [progress])).rows;
-    assert.equal(events.length, 1);
-    assert.deepEqual(events[0].payload, { from: "IN_PROGRESS", to: "MISSED" });
-    assert.equal(events[0].createdAt.toISOString(), "2026-09-24T16:00:00.000Z");
-    assert.equal(await expireTasks(new Date("2026-09-28T02:00:00.000Z")), 2);
-    const lateEvent = (await db.query(`SELECT "createdAt" AT TIME ZONE 'UTC' AS "createdAt" FROM task_event WHERE "taskId" = $1`, [spanning])).rows[0];
-    assert.equal(lateEvent.createdAt.toISOString(), "2026-09-26T16:00:00.000Z");
-    assert.equal((await db.query(`SELECT count(*)::int AS count FROM task`)).rows[0].count, 7);
+    assert.equal((await db.query(`SELECT count(*)::int AS count FROM task`)).rows[0].count, 2);
     assert.equal((await db.query(`SELECT count(*)::int AS count FROM schedule`)).rows[0].count, 1);
   } finally {
     await db.close();

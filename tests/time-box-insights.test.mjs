@@ -8,12 +8,12 @@ const { stretchedLength } = load("lib/time-boxing.ts");
 
 const now = new Date("2026-12-20T12:00:00+08:00");
 /** A 10:00-11:00 box. `done` is the Manila time it was finished, if it was. */
-function box(itemId, day, { done, timed, pendingMs = 0, status = "MISSED", estimate = null, order = 0 } = {}) {
+function box(itemId, day, { done, doneDay = day, timed, pendingMs = 0, status = "MISSED", estimate = null, order = 0 } = {}) {
   const date = `2026-12-${day}`;
   return {
     itemId, date: new Date(date), plannedStart: "10:00", plannedEnd: "11:00",
     estimateMinutes: estimate, createdAt: new Date(order),
-    task: done ? { status: "COMPLETED", completedAt: new Date(`${date}T${done}:00+08:00`) } : { status, completedAt: null },
+    task: done ? { status: "COMPLETED", completedAt: new Date(`2026-12-${doneDay}T${done}:00+08:00`) } : { status, completedAt: null },
     workSessions: timed === undefined ? [] : [{ elapsedMs: timed * 60_000, pendingMs }],
   };
 }
@@ -35,7 +35,8 @@ test("consistency counts fully finished past days and ignores today", () => {
     box("c", "11", { done: "10:30" }), box("d", "11"),
     // Removed, then planned again and finished the same day.
     box("e", "12", { status: "TODO" }), box("e", "12", { done: "16:00" }),
-    box("f", "13"), box("g", "14", { done: "10:30" }),
+    // Finished after midnight, so not on the day it was planned.
+    box("f", "13", { done: "00:30", doneDay: "14" }), box("g", "14", { done: "10:30" }),
     box("h", "20", { status: "TODO" }),
   ]);
   assert.equal(consistency.value, "3 / 5");

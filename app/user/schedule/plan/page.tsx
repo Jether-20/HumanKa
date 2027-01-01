@@ -9,7 +9,6 @@ import { dayBoxesWhere, openSchedulesWhere, waitingItemsWhere } from "@/lib/day-
 import { pauseIdleSession } from "@/lib/focus-session";
 import { minutes } from "@/lib/routine";
 import { getSession } from "@/lib/session";
-import { expireTasks } from "@/lib/task-expiry";
 import { underestimate } from "@/lib/time-box-insights";
 import { ScheduleTabs } from "../schedule-tabs";
 import { PlanDay } from "./plan-day";
@@ -26,7 +25,6 @@ export default async function PlanPage() {
   const todayKey = calendarDayKey(now);
   const today = new Date(`${todayKey}T00:00:00.000Z`);
   // Unfinished boxes return to the waiting list once their task is Missed.
-  await expireTasks(now, userId);
 
   const [owner, items, boxes, routine, schedules, sessions, timed] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { dailyTaskLimit: true } }),

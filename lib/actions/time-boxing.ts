@@ -12,7 +12,6 @@ import { dayBoxesWhere, openSchedulesWhere, waitingItemsWhere } from "@/lib/day-
 import { startFocusSession, stopTaskTimer } from "@/lib/focus-session";
 import { stoppedSession, verifiedSession } from "@/lib/goal-progress";
 import { focusVerifySchema } from "@/lib/goal-validation";
-import { expireTasks } from "@/lib/task-expiry";
 import { busyIntervals, quadrant, quadrantPriority, slotsAreFree, timeOf } from "@/lib/time-boxing";
 import { boxTimerSchema, brainDumpSchema, dailyLimitSchema, focusSessionIdSchema, planAnswerSchema, planItemIdSchema, savePlanSchema, timeBoxIdSchema } from "@/lib/time-boxing-validation";
 
@@ -123,7 +122,6 @@ export async function savePlan(boxes: unknown): Promise<PlanActionResult> {
 
   const { userId } = user;
   try {
-    await expireTasks(new Date(), userId);
     const result = await prisma.$transaction(async (tx): Promise<PlanActionResult> => {
       // Serialize planning per user, so two tabs cannot both take the last slot.
       await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
@@ -189,7 +187,6 @@ export async function moveBoxToAnotherDay(formData: FormData): Promise<PlanActio
 
   const { userId } = user;
   try {
-    await expireTasks(new Date(), userId);
     const result = await prisma.$transaction(async (tx): Promise<PlanActionResult> => {
       const box = await tx.timeBox.findFirst({
         where: { id: parsed.data.id, userId, task: { archivedAt: null, status: { in: ["TODO", "IN_PROGRESS"] } } },

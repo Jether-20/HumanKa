@@ -21,7 +21,7 @@ task each schedule owns; the greeting only reads the board.
   from now" appears only within two hours of its start.
 - The primary action starts the next task or marks the in-progress one done,
   through the board's optimistic move pipeline. With nothing open it links to
-  Schedule. Missed tasks are not counted, as on the board.
+  Schedule. Unfinished tasks from earlier days count, without their old time.
 - "All done" mentions how many open tasks are on tomorrow's board.
 
 The logic lives in `lib/day-greeting.ts` (tests: `tests/day-greeting.test.mjs`).

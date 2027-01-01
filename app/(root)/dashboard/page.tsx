@@ -9,6 +9,9 @@ import { prisma } from "@/db/prisma";
 import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import { countOpenTasksForDay, getBoard, getBoardSessions } from "@/lib/tasks";
+import { calendarDayKey } from "@/lib/calendar";
+import { dueDateInputValue } from "@/lib/task-format";
+import { isUnfinished } from "@/lib/task-lifecycle";
 import { boardDayStart, nextBoardDayStart } from "@/lib/board-day";
 
 export const metadata: Metadata = {
@@ -36,6 +39,7 @@ export default async function DashboardPage() {
   ]);
   const tasks = BOARD_COLUMNS.flatMap((column) => board[column.status]);
   const total = tasks.length;
+  const unfinished = tasks.filter((task) => isUnfinished(task.status, dueDateInputValue(task.dueDate ?? task.startDate), calendarDayKey(now))).length;
   const scheduled = tasks.filter((task) => task.schedule).length;
 
   return (
@@ -56,6 +60,7 @@ export default async function DashboardPage() {
               {total === 0
                 ? "no tasks for today"
                 : `${total} ${total === 1 ? "task" : "tasks"} today`}
+              {unfinished > 0 ? ` · ${unfinished} unfinished from earlier` : ""}
               {scheduled > 0 ? ` · ${scheduled} from Schedule` : ""}
             </p>
           </div>

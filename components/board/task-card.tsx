@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CheckCircle2, Clock3 } from "lucide-react";
+import { Archive, CalendarDays, CheckCircle2, Clock3, Redo2 } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 
 import { DraggableTask } from "@/components/board/draggable-task";
@@ -8,6 +8,7 @@ import { TaskEditor } from "@/components/board/task-editor";
 import { TaskMoveMenu } from "@/components/board/task-move-menu";
 import { TaskTimerRow } from "@/components/board/task-timer";
 import { TaskViewer } from "@/components/board/task-viewer";
+import { Button } from "@/components/ui/button";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 import {
   TASK_PRIORITY_LABELS,
@@ -19,6 +20,8 @@ import {
   formatDueDate,
   formatDueTime,
 } from "@/lib/task-format";
+import { calendarDayKey } from "@/lib/calendar";
+import { isUnfinished } from "@/lib/task-lifecycle";
 import type { TaskSession } from "@/lib/task-timer";
 import type { BoardTask } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
@@ -47,7 +50,7 @@ const PRIORITY_STYLES = {
 
 /**
  * How a due date reads depends on how close it is. A finished task is never
- * late, however long it sat, so Completed opts out of the overdue treatment.
+ * late, however long it sat. An unfinished one says so in its own strip.
  */
 function dueDateTone(task: BoardTask) {
   if (!task.dueDate) return null;
@@ -58,12 +61,7 @@ function dueDateTone(task: BoardTask) {
   if (task.status === TaskStatus.COMPLETED) {
     return { text: stamp, className: "text-muted-foreground" };
   }
-  if (days < 0) {
-    return {
-      text: `${stamp} · ${Math.abs(days)}d late`,
-      className: "text-destructive",
-    };
-  }
+  if (days < 0) return null;
   if (days === 0) {
     return { text: `${stamp} · today`, className: "text-delta" };
   }
@@ -77,16 +75,23 @@ export type TaskTimerProps = {
   onPause: (task: BoardTask) => void;
 };
 
+export type UnfinishedProps = {
+  onContinue: (task: BoardTask) => void;
+  onArchive: (task: BoardTask) => void;
+};
+
 export function TaskCard({
   task,
   pending = false,
   onMove,
   timer,
+  unfinished,
 }: {
   task: BoardTask;
   pending?: boolean;
   onMove: (id: string, status: TaskStatus) => void;
   timer: TaskTimerProps;
+  unfinished: UnfinishedProps;
 }) {
   const viewerRef = useRef<HTMLDialogElement>(null);
   const due = dueDateTone(task);
@@ -96,6 +101,8 @@ export function TaskCard({
   const completed = task.status === TaskStatus.COMPLETED;
   // Completed and Schedule-owned tasks stay read-only on the board, as before.
   const editable = !pending && !completed && !task.schedule;
+  const dueDate = task.dueDate ?? task.startDate;
+  const overdue = isUnfinished(task.status, dueDateInputValue(dueDate), calendarDayKey(new Date()));
   const priority = PRIORITY_STYLES[task.priority];
   const quickAction = "size-7 text-muted-foreground hover:text-foreground";
 
@@ -163,6 +170,24 @@ export function TaskCard({
             </p>
           ) : null}
         </div>
+
+        {overdue ? (
+          <div className="border-t bg-amber-500/5 py-1.5 pr-1.5 pl-3">
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+              Unfinished from {formatDueDate(dueDate)} · {-daysUntilDue(dueDate)}d late
+            </p>
+            <div className="-ml-2.5 flex flex-wrap gap-1">
+              <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={pending}
+                aria-label={`Continue ${task.title} today`} onClick={() => unfinished.onContinue(task)}>
+                <Redo2 className="size-3.5" />Continue today
+              </Button>
+              <Button type="button" size="sm" variant="ghost" className="text-muted-foreground h-7 text-xs" disabled={pending}
+                aria-label={`Archive ${task.title}`} onClick={() => unfinished.onArchive(task)}>
+                <Archive className="size-3.5" />Archive
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         <TaskTimerRow
           task={task}

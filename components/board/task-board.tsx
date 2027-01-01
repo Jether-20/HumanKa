@@ -9,16 +9,20 @@ import { clearCountdown, setCountdown } from "@/components/countdown-alert";
 import { form, SessionNotices, type Run } from "@/components/session-notices";
 import { boxTarget, claimTimer, releaseTimer, requestIdleNotifications, taskTarget } from "@/components/timer-auto-pause";
 import type { TaskStatus } from "@/generated/prisma/enums";
-import { moveTask, runTaskTimer } from "@/lib/actions/tasks";
-import { moveBoardTask, timeBoardTask, type BoardMove } from "@/lib/board-state";
+import { archiveTask, continueTask, moveTask, runTaskTimer } from "@/lib/actions/tasks";
+import { archiveBoardTask, continueBoardTask, moveBoardTask, timeBoardTask, type BoardMove } from "@/lib/board-state";
+import { calendarDayKey } from "@/lib/calendar";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
 import { applyTaskTimer, focusedMilliseconds, type TaskSession } from "@/lib/task-timer";
 import type { Board, BoardTask } from "@/lib/tasks";
 
-type BoardChange = BoardMove | { id: string; timerTargetMs?: number | null };
+type BoardChange = BoardMove | { id: string; dueDate: Date } | { id: string; archived: true } | { id: string; timerTargetMs?: number | null };
 
 function changeBoard(board: Board, change: BoardChange) {
-  return "status" in change ? moveBoardTask(board, change) : timeBoardTask(board, change);
+  if ("status" in change) return moveBoardTask(board, change);
+  if ("dueDate" in change) return continueBoardTask(board, change);
+  if ("archived" in change) return archiveBoardTask(board, change.id);
+  return timeBoardTask(board, change);
 }
 
 const targetOf = (taskId: string, boxId: string | null) => boxId ? boxTarget(boxId) : taskTarget(taskId);
@@ -64,7 +68,7 @@ export function TaskBoard({
   const countdownTitle = focused?.title ?? "";
   const countdownTarget = running ? targetOf(running.taskId, running.boxId) : "";
   useEffect(() => {
-    if (countdownLeft > 0) setCountdown({ at: Date.now() + countdownLeft, title: countdownTitle, target: countdownTarget });
+    if (countdownLeft > 0) setCountdown({ left: countdownLeft, title: countdownTitle, target: countdownTarget });
     else clearCountdown();
   }, [countdownLeft, countdownTitle, countdownTarget, serverNow]);
 
@@ -121,6 +125,23 @@ export function TaskBoard({
     // A task already timed keeps its earlier choice; the focus card can change it.
     if (sessions.some((session) => session.taskId === task.id)) runTimer(task, "continue");
     else chooseTimer(task);
+  }
+
+  function onContinue({ id }: BoardTask) {
+    run(() => continueTask(form({ id })), undefined, () => {
+      changeOptimistically({ id, dueDate: new Date(`${calendarDayKey(new Date())}T00:00:00.000Z`) });
+    });
+  }
+
+  function onArchive({ id, title }: BoardTask) {
+    // No page lists archived tasks yet, so ask first.
+    if (!window.confirm(`Archive "${title}"? It leaves the board, and its history is kept.`)) return;
+    run(() => archiveTask(form({ id })), () => {
+      if (running?.taskId === id) releaseTimer(targetOf(id, running.boxId));
+    }, () => {
+      changeOptimistically({ id, archived: true });
+      timeOptimistically({ operation: "pause", taskId: id, title, now: new Date(clock.read()) });
+    });
   }
 
   function onMove(id: string, status: TaskStatus) {
@@ -181,7 +202,8 @@ export function TaskBoard({
         {BOARD_COLUMNS.map((column) => (
           <BoardColumn key={column.status} id={column.status.toLowerCase()}
             {...column} tasks={optimisticBoard[column.status]} pending={pending} onMove={onMove}
-            timer={{ sessions, now: clock.now, onStart: startTimer, onPause: (task) => pauseTimer(task.id) }} />
+            timer={{ sessions, now: clock.now, onStart: startTimer, onPause: (task) => pauseTimer(task.id) }}
+            unfinished={{ onContinue, onArchive }} />
         ))}
       </div>
       <TimerDialog

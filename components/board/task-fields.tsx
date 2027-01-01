@@ -71,7 +71,8 @@ export function TaskFields({
             id={`${id}-dueDate`}
             name="dueDate"
             type="date"
-            min={todayInputValue()}
+            // An unfinished task may keep its past date.
+            min={defaults.dueDate && defaults.dueDate < todayInputValue() ? defaults.dueDate : todayInputValue()}
             defaultValue={defaults.dueDate ?? todayInputValue()}
           />
         </div>

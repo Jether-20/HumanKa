@@ -7,7 +7,6 @@ import { prisma } from "@/db/prisma";
 import { auth } from "@/lib/auth";
 import { createScheduleSchema, deleteScheduleSchema, updateScheduleSchema } from "@/lib/schedule-validation";
 import { calendarDayKey } from "@/lib/calendar";
-import { expireTasks } from "@/lib/task-expiry";
 import { stopTaskTimer } from "@/lib/focus-session";
 import { minutes } from "@/lib/routine";
 import { hasBoxStarted } from "@/lib/time-boxing";
@@ -86,7 +85,6 @@ export async function updateSchedule(formData: FormData): Promise<ScheduleAction
 
   try {
     const userId = session.user.id;
-    await expireTasks(new Date(), userId);
     const result = await prisma.$transaction(async (tx): Promise<ScheduleActionResult> => {
       const schedule = await tx.schedule.findFirst({
         where: { id: parsed.data.id, userId, task: { userId, archivedAt: null } },
@@ -173,7 +171,6 @@ export async function deleteSchedule(formData: FormData): Promise<ScheduleAction
 
   try {
     const userId = session.user.id;
-    await expireTasks(new Date(), userId);
     const result = await prisma.$transaction(async (tx): Promise<ScheduleActionResult> => {
       const schedule = await tx.schedule.findFirst({
         where: { id: parsed.data.id, userId, task: { userId, archivedAt: null } },
