@@ -4,6 +4,8 @@ import type { TaskModel } from "@/generated/prisma/models";
 import { boardDayStart } from "@/lib/board-day";
 import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
+import { pauseIdleSession } from "@/lib/focus-session";
+import type { TaskSession } from "@/lib/task-timer";
 
 export type BoardTask = TaskModel & { schedule: { id: string; endTime: string | null } | null };
 export type Board = Record<Exclude<TaskStatus, "MISSED">, BoardTask[]>;
@@ -46,6 +48,31 @@ export async function getBoard(userId: string, now = new Date()): Promise<Board>
   }
 
   return board;
+}
+
+/**
+ * Focus sessions of today's tasks, timed directly or through a time box, plus
+ * any other one still open or awaiting verification. Oldest first.
+ */
+export async function getBoardSessions(userId: string, now = new Date()): Promise<TaskSession[]> {
+  const today = new Date(`${calendarDayKey(now)}T00:00:00.000Z`);
+  const onBoard = { archivedAt: null, startDate: { lte: today }, dueDate: { gte: today } };
+  const task = { select: { id: true, title: true } };
+  const sessions = await prisma.goalWorkSession.findMany({
+    where: {
+      userId,
+      goalId: null,
+      OR: [{ endedAt: null }, { pendingMs: { gt: 0 } }, { task: onBoard }, { timeBox: { task: onBoard } }],
+    },
+    orderBy: { startedAt: "asc" },
+    include: { task, timeBox: { select: { task } } },
+  });
+  await pauseIdleSession(sessions.find((session) => !session.endedAt), now);
+  return sessions.map(({ id, task, timeBox, timeBoxId, elapsedMs, pendingMs, runningSince, lastActivityAt, endedAt }) => {
+    // The check constraint guarantees one of the two once goals are excluded.
+    const owner = (task ?? timeBox?.task)!;
+    return { id, taskId: owner.id, boxId: timeBoxId, title: owner.title, elapsedMs, pendingMs, runningSince, lastActivityAt, open: !endedAt };
+  });
 }
 
 /** Open tasks on the board for the Manila day containing `day`, e.g. tomorrow's. */

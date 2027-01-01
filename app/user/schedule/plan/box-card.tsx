@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Check, Clock, Pause, Play } from "lucide-react";
 
+import { form, type Run } from "@/components/session-notices";
 import { boxTarget, claimTimer, releaseTimer, requestIdleNotifications } from "@/components/timer-auto-pause";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useServerClock } from "@/components/use-server-clock";
 import type { TaskStatus } from "@/generated/prisma/enums";
 import { moveTask } from "@/lib/actions/tasks";
-import { moveBoxToAnotherDay, runBoxTimer, verifyBoxFocus } from "@/lib/actions/time-boxing";
+import { moveBoxToAnotherDay, runBoxTimer } from "@/lib/actions/time-boxing";
 import { focusTime, reservedMilliseconds, sessionMilliseconds, timerLabel } from "@/lib/goal-progress";
 import { formatScheduleTimeRange } from "@/lib/schedule-calendar";
 import { ScheduleStatus } from "../schedule-status";
@@ -18,14 +18,6 @@ export type BoxSession = {
   id: string; boxId: string; title: string; elapsedMs: number; pendingMs: number;
   runningSince: Date | null; lastActivityAt: Date | null; open: boolean;
 };
-type ActionResult = { ok: true } | { ok: false; error: string };
-export type Run = (action: () => Promise<ActionResult>, onSuccess?: () => void) => void;
-
-export function form(values: Record<string, string>) {
-  const data = new FormData();
-  for (const [key, value] of Object.entries(values)) data.set(key, value);
-  return data;
-}
 
 export function duration(total: number) {
   const hours = Math.floor(total / 60);
@@ -41,15 +33,7 @@ export function BoxCard({ box, sessions, serverNow, pending, run }: {
   run: Run;
 }) {
   const running = sessions.some((session) => session.runningSince);
-  // Server-aligned clock, ticking only while this box is being timed.
-  const [clock, setClock] = useState({ serverNow, elapsed: 0 });
-  useEffect(() => {
-    if (!running) return;
-    const start = performance.now();
-    const interval = window.setInterval(() => setClock({ serverNow, elapsed: performance.now() - start }), 1000);
-    return () => window.clearInterval(interval);
-  }, [running, serverNow]);
-  const now = clock.serverNow === serverNow ? serverNow + clock.elapsed : serverNow;
+  const now = useServerClock(serverNow, running);
 
   const actual = sessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0);
   const reserved = sessions.reduce((sum, session) => sum + reservedMilliseconds(session, now), 0);
@@ -103,53 +87,5 @@ function PlannedVsActual({ planned, actualMs }: { planned: number; actualMs: num
         ({over > 0 ? `${duration(over)} over` : over < 0 ? `${duration(-over)} under` : "right on time"})
       </span>
     </p>
-  );
-}
-
-/** Timers left on an earlier day's box, and reserved time to verify. */
-export function SessionNotices({ sessions, todayBoxIds, pending, run }: { sessions: BoxSession[]; todayBoxIds: string[]; pending: boolean; run: Run }) {
-  const left = sessions.find((session) => session.open && !todayBoxIds.includes(session.boxId));
-  const review = sessions.find((session) => session.pendingMs > 0);
-  return (
-    <>
-      {left && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
-          <p>The timer on “{left.title}” from an earlier day is still open.</p>
-          <Button type="button" size="sm" variant="outline" disabled={pending}
-            onClick={() => run(() => runBoxTimer(form({ id: left.boxId, operation: "pause" })), () => releaseTimer(boxTarget(left.boxId)))}>Stop timer</Button>
-        </div>
-      )}
-      {review && <VerifyFocus key={review.id} session={review} pending={pending} run={run} />}
-    </>
-  );
-}
-
-function VerifyFocus({ session, pending, run }: { session: BoxSession; pending: boolean; run: Run }) {
-  const [custom, setCustom] = useState(false);
-  const verify = (mode: "all" | "none") => run(() => verifyBoxFocus(form({ id: session.id, mode })));
-  return (
-    <section aria-label="Verify focus time" className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
-      <p>There was no activity for a while during “{session.title}”. {focusTime(session.pendingMs)} is reserved and not counted yet. Were you really focusing?</p>
-      {custom ? (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          run(() => verifyBoxFocus(data));
-        }}>
-          <input type="hidden" name="id" value={session.id} />
-          <input type="hidden" name="mode" value="custom" />
-          <label className="space-y-1"><span className="block text-xs">Total hours</span><Input name="hours" type="number" min={0} step={1} defaultValue={Math.floor(session.elapsedMs / 3_600_000)} required className="h-8 w-20" /></label>
-          <label className="space-y-1"><span className="block text-xs">Minutes</span><Input name="minutes" type="number" min={0} max={59} step={1} defaultValue={Math.floor(session.elapsedMs / 60_000) % 60} required className="h-8 w-20" /></label>
-          <Button type="submit" size="sm" disabled={pending}>Save total</Button>
-          <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => setCustom(false)}>Back</Button>
-        </form>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={pending} onClick={() => verify("all")}>Count it all</Button>
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => verify("none")}>Don&apos;t count it</Button>
-          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => setCustom(true)}>Enter my real time</Button>
-        </div>
-      )}
-    </section>
   );
 }

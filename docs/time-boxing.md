@@ -22,18 +22,32 @@ day. All days and times are Philippine time (UTC+8).
 
 ## Focus timer
 
-- A focus session belongs to either a goal or a time box, and one user has at
-  most one open session across both.
+- A focus session belongs to a goal, a time box, or a board task, and one user
+  has at most one open session across all three.
 - Start moves the task to In Progress. Pause ends the session so another timer
   can start; Continue opens a new one. Actual time is the sum of the sessions.
 - Finishing, moving, or deleting the box from any page ends its timer
-  (`stopBoxTimer` in `lib/focus-session.ts`).
+  (`stopTaskTimer` in `lib/focus-session.ts`).
 - Idle and closed-tab rules match goal timers; see `docs/goals-mvp.md`. Reserved
   box time is verified on Today's Plan.
-- Box time counts toward the yearly focus hours and all-time total on the Goals
+- Box and board task time counts toward the yearly focus hours and all-time total on the Goals
   page, not toward any single goal.
 - A finished box shows planned vs. actual time. Without a session it has no
   actual time.
+
+## Board task timer
+
+- Every To Do and In Progress card on the board can be timed (`runTaskTimer` in
+  `lib/actions/tasks.ts`). A task that came from Today's Plan uses its time
+  box's sessions, so both pages show one total and no time counts twice.
+- The timer counts up, or counts down from chosen minutes. `timerTargetMs` on
+  the task holds the total focus at which the countdown reaches zero, so it
+  survives pausing and refreshing. Null counts up.
+- Past zero the timer keeps running as overtime, so no work time is lost.
+  `components/countdown-alert.tsx` announces it on any open HumanKa page.
+- The focus card above the columns shows the running task, or the last one
+  paused while it stays In Progress. Reserved time can be verified there.
+- Focus on tasks without a time box has no plan, so it is not in Analytics.
 
 ## Analytics
 

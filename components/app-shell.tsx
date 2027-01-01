@@ -6,6 +6,7 @@ import { MobileSidebar } from "@/components/mobile-sidebar";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimerAutoPause } from "@/components/timer-auto-pause";
+import { CountdownAlert } from "@/components/countdown-alert";
 import { TimeZoneSync } from "@/components/time-zone-sync";
 import { getSession } from "@/lib/session";
 
@@ -49,6 +50,7 @@ export default async function AppShell({
       <main className="flex-1 px-4 py-8 sm:px-6">{children}</main>
       {session.user.timeZone ? null : <TimeZoneSync />}
       <TimerAutoPause />
+      <CountdownAlert />
     </div>
   );
 }

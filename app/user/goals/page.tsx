@@ -24,10 +24,10 @@ export default async function GoalsPage() {
       },
     }),
     prisma.focusYearGoal.findMany({ where: { userId: session.user.id }, select: { year: true, hours: true } }),
-    // Time box focus counts toward the yearly total, not toward any goal.
+    // Time box and board task focus counts toward the yearly total, not toward any goal.
     prisma.goalWorkSession.findMany({
-      where: { userId: session.user.id, timeBoxId: { not: null } },
-      include: { timeBox: { select: { task: { select: { title: true } } } } },
+      where: { userId: session.user.id, goalId: null },
+      include: { task: { select: { title: true } }, timeBox: { select: { task: { select: { title: true } } } } },
     }),
   ]);
   const now = new Date();

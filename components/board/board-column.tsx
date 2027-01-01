@@ -4,7 +4,7 @@ import { CheckCircle2, ListTodo, MoveRight, Plus } from "lucide-react";
 import { useRef } from "react";
 
 import { AddTaskDialog } from "@/components/board/new-task-form";
-import { TaskCard } from "@/components/board/task-card";
+import { TaskCard, type TaskTimerProps } from "@/components/board/task-card";
 import { TaskDropZone } from "@/components/board/task-drop-zone";
 import { Button } from "@/components/ui/button";
 import { TaskStatus } from "@/generated/prisma/enums";
@@ -41,6 +41,7 @@ export function BoardColumn({
   tasks,
   pending,
   onMove,
+  timer,
 }: {
   id: string;
   status: keyof typeof COLUMN_STYLES;
@@ -49,6 +50,7 @@ export function BoardColumn({
   tasks: BoardTask[];
   pending: boolean;
   onMove: (id: string, status: TaskStatus) => void;
+  timer: TaskTimerProps;
 }) {
   const headingId = `column-${id}`;
   const addRef = useRef<HTMLDialogElement>(null);
@@ -97,7 +99,7 @@ export function BoardColumn({
             <ol className="grid gap-2">
               {tasks.map((task) => (
                 <li key={task.id}>
-                  <TaskCard task={task} pending={pending} onMove={onMove} />
+                  <TaskCard task={task} pending={pending} onMove={onMove} timer={timer} />
                 </li>
               ))}
             </ol>

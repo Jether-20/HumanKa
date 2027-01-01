@@ -4,7 +4,7 @@ import { sessionMilliseconds, settleIdleSession } from "@/lib/goal-progress";
 
 /**
  * Pauses, resumes or records activity on the open work session of one goal, or
- * of one time box (`box:<id>`), without needing the session id. Called by TimerAutoPause: `pause` arrives as
+ * of one time box (`box:<id>`) or board task (`task:<id>`), without needing the session id. Called by TimerAutoPause: `pause` arrives as
  * a sendBeacon when the last HumanKa tab closes, `resume` when a reload or a
  * still-open tab shows the page did not really go away, and `activity` while
  * the user is active. Each is a no-op if the timer is already in that state or
@@ -24,12 +24,12 @@ export async function POST(request: Request) {
   }
   const form = new URLSearchParams(await request.text());
   const operation = form.get("operation");
-  const target = /^(box:)?([0-9a-f-]{36})$/i.exec(form.get("target") ?? "");
+  const target = /^(box:|task:)?([0-9a-f-]{36})$/i.exec(form.get("target") ?? "");
   if (!operation || !["pause", "resume", "activity", "status"].includes(operation) || !target) {
     return new Response(null, { status: 400 });
   }
   const userId = session.user.id;
-  const owner = target[1] ? { timeBoxId: target[2] } : { goalId: target[2] };
+  const owner = target[1] === "box:" ? { timeBoxId: target[2] } : target[1] ? { taskId: target[2] } : { goalId: target[2] };
   const result = await prisma.$transaction(async (tx) => {
     // Same per-user lock as mutateGoal, so this never races a button click.
     await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;

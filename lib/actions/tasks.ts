@@ -8,12 +8,14 @@ import { TaskStatus } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { calendarDayKey } from "@/lib/calendar";
 import { expireTasks } from "@/lib/task-expiry";
-import { stopBoxTimer } from "@/lib/focus-session";
+import { startFocusSession, stopTaskTimer, taskSessionsWhere } from "@/lib/focus-session";
 import { isTaskExpired } from "@/lib/task-lifecycle";
+import { focusedMilliseconds } from "@/lib/task-timer";
 import {
   archiveTaskSchema,
   createTaskSchema,
   moveTaskSchema,
+  taskTimerSchema,
   updateTaskSchema,
   type TaskEventInput,
 } from "@/lib/validators";
@@ -201,7 +203,7 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
         },
       });
       if (!updated.count) return { ok: false, error: "This task changed. Refresh and try again." };
-      if (task.status === TaskStatus.IN_PROGRESS) await stopBoxTimer(tx, userId, id, now);
+      if (task.status === TaskStatus.IN_PROGRESS) await stopTaskTimer(tx, userId, id, now);
 
       await recordEvents(tx, id, userId, [
         { type: "MOVED", payload: { from: task.status, to: status } },
@@ -215,6 +217,76 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
 
   revalidateTaskViews();
   return { ok: true };
+}
+
+export type TaskTimerResult = { ok: true; boxId: string | null } | { ok: false; error: string };
+
+/**
+ * Runs the focus timer on a board task. `start` and `set` choose its display:
+ * with `minutes` it counts down from there, without it counts up. `continue`
+ * keeps the earlier choice. A task planned in Today's Plan is timed through its
+ * time box, so both pages share one total; `boxId` tells the caller which.
+ */
+export async function runTaskTimer(formData: FormData): Promise<TaskTimerResult> {
+  const userId = await currentUserId();
+  if (!userId) return { ok: false, error: "Your session has expired." };
+
+  const parsed = taskTimerSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+
+  const { id, operation, minutes } = parsed.data;
+
+  let result: TaskTimerResult;
+  try {
+    result = await prisma.$transaction(async (tx): Promise<TaskTimerResult> => {
+      // Same per-user lock as the goal and box timers, so none race for the slot.
+      await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+      const now = new Date();
+
+      // Pausing ends the session. It works on any task, so a timer left on an
+      // expired or rescheduled one can still be stopped.
+      if (operation === "pause") {
+        return (await stopTaskTimer(tx, userId, id, now))
+          ? { ok: true, boxId: null }
+          : { ok: false, error: "This timer changed. Refresh and try again." };
+      }
+
+      const task = await tx.task.findFirst({
+        where: { id, userId, archivedAt: null },
+        include: { timeBox: { select: { id: true } } },
+      });
+      if (!task) return { ok: false, error: "That task no longer exists." };
+      const today = calendarDayKey(now);
+      const startDate = task.startDate.toISOString().slice(0, 10);
+      const endDate = (task.dueDate ?? task.startDate).toISOString().slice(0, 10);
+      const active = task.status === TaskStatus.TODO || task.status === TaskStatus.IN_PROGRESS;
+      if (!active || startDate > today || isTaskExpired(endDate, today)) {
+        return { ok: false, error: "Only today's unfinished tasks can be timed." };
+      }
+
+      const boxId = task.timeBox?.id ?? null;
+      if (operation !== "set") {
+        const started = await startFocusSession(tx, userId, boxId ? { timeBoxId: boxId } : { taskId: id }, task, now);
+        if (!started.ok) return started;
+      }
+      if (operation !== "continue") {
+        // Count down from now: time already focused is added to the target.
+        const sessions = minutes ? await tx.goalWorkSession.findMany({ where: taskSessionsWhere(userId, id) }) : [];
+        const timerTargetMs = minutes ? focusedMilliseconds(sessions, now.getTime()) + minutes * 60_000 : null;
+        await tx.task.update({ where: { id, userId }, data: { timerTargetMs } });
+      }
+      return { ok: true, boxId };
+    });
+  } catch (error) {
+    console.error("[tasks:timer]", error);
+    return { ok: false, error: "Could not save that. Please try again." };
+  }
+
+  revalidateTaskViews();
+  revalidatePath("/user/goals");
+  return result;
 }
 
 export async function updateTask(formData: FormData): Promise<ActionResult> {
@@ -351,6 +423,7 @@ export async function archiveTask(formData: FormData): Promise<ActionResult> {
         data: { archivedAt: new Date() },
       });
       if (!updated.count) return false;
+      if (task.status === TaskStatus.IN_PROGRESS) await stopTaskTimer(tx, userId, id, new Date());
 
       await recordEvents(tx, id, userId, [
         { type: "ARCHIVED", payload: { status: task.status } },
