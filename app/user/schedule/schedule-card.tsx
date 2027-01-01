@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { format, parseISO } from "date-fns";
 import { Clock, Flag, Loader2, Pencil, Trash2 } from "lucide-react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { deleteSchedule } from "@/lib/actions/schedules";
 import { TASK_PRIORITY_LABELS } from "@/lib/constants/tasks";
@@ -23,6 +24,7 @@ export function ScheduleCard({ schedule, today, onEdit }: {
   today: string;
   onEdit: () => void;
 }) {
+  const confirm = useConfirm();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const completed = schedule.status === "COMPLETED";
@@ -53,8 +55,13 @@ export function ScheduleCard({ schedule, today, onEdit }: {
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={pending} aria-label={`Delete ${schedule.title}`}
             className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => {
-              if (!window.confirm(`Delete "${schedule.title}"? It will be removed from Schedule and Kanban. You can restore it from Archive on the Board.`)) return;
+            onClick={async () => {
+              if (!(await confirm({
+                title: `Delete “${schedule.title}”?`,
+                message: "It will be removed from Schedule and the Board. You can restore it from Archive on the Board.",
+                action: "Delete",
+                destructive: true,
+              }))) return;
               setError(null);
               const data = new FormData();
               data.set("id", schedule.id);

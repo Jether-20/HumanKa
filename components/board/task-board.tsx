@@ -5,6 +5,7 @@ import { BoardColumn } from "@/components/board/board-column";
 import { DayGreeting } from "@/components/board/day-greeting";
 import { FocusCard, TimerDialog } from "@/components/board/task-timer";
 import { useServerClock } from "@/components/use-server-clock";
+import { useConfirm } from "@/components/confirm-dialog";
 import { clearCountdown, setCountdown } from "@/components/countdown-alert";
 import { form, SessionNotices, type Run } from "@/components/session-notices";
 import { boxTarget, claimTimer, releaseTimer, requestIdleNotifications, taskTarget } from "@/components/timer-auto-pause";
@@ -48,6 +49,7 @@ export function TaskBoard({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const saving = useRef(false);
+  const confirm = useConfirm();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [choosing, setChoosing] = useState<BoardTask | null>(null);
   const { serverNow } = greeting;
@@ -133,8 +135,12 @@ export function TaskBoard({
     });
   }
 
-  function onArchive({ id, title }: BoardTask) {
-    if (!window.confirm(`Archive "${title}"? You can restore it from Archive.`)) return;
+  async function onArchive({ id, title }: BoardTask) {
+    if (!(await confirm({
+      title: `Archive “${title}”?`,
+      message: "It leaves the board and its timer stops. You can restore it from Archive.",
+      action: "Archive",
+    }))) return;
     run(() => archiveTask(form({ id })), () => {
       if (running?.taskId === id) releaseTimer(targetOf(id, running.boxId));
     }, () => {
