@@ -7,6 +7,7 @@ import {
   TaskFields,
   type TaskFieldDefaults,
 } from "@/components/board/task-fields";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   archiveTask,
@@ -31,6 +32,7 @@ export function TaskEditor({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const confirm = useConfirm();
   const [open, setOpen] = useState(false);
 
   const [saveState, saveAction, saving] = useActionState<
@@ -109,12 +111,18 @@ export function TaskEditor({
                 formAction={archiveAction}
                 disabled={saving || archiving}
                 className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                onClick={(event) => {
+                onClick={async (event) => {
                   // Without JavaScript the form still posts and archives, which is
                   // safe: the task can be restored from Archive.
-                  if (!window.confirm(`Archive "${title}"?`)) {
-                    event.preventDefault();
-                  }
+                  event.preventDefault();
+                  const button = event.currentTarget;
+                  const confirmed = await confirm({
+                    title: `Archive “${title}”?`,
+                    message: "It leaves the board and its timer stops. You can restore it from Archive.",
+                    action: "Archive",
+                  });
+                  // Submitting with this button runs its formAction, not Save.
+                  if (confirmed) button.form?.requestSubmit(button);
                 }}
               >
                 {archiving ? <Loader2 className="animate-spin" /> : null}

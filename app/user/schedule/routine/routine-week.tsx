@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Clock, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { deleteRoutineItem } from "@/lib/actions/routine";
 import { ROUTINE_WEEKDAYS, routineForDay, type RoutineBlock } from "@/lib/routine";
@@ -84,6 +85,7 @@ export function RoutineWeek({ items, today }: { items: RoutineBlock[]; today: nu
 }
 
 function RoutineCard({ block, onEdit }: { block: RoutineBlock; onEdit: () => void }) {
+  const confirm = useConfirm();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const days = ROUTINE_WEEKDAYS.filter((day) => block.days.includes(day.value)).map((day) => day.short).join(", ");
@@ -102,9 +104,14 @@ function RoutineCard({ block, onEdit }: { block: RoutineBlock; onEdit: () => voi
           </Button>
           <Button type="button" variant="ghost" size="sm" disabled={pending} aria-label={`Delete ${block.title}`}
             className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => {
-              const scope = block.days.length > 1 ? ` It repeats on ${block.days.length === 7 ? "every day" : days}; all of them will be removed.` : "";
-              if (!window.confirm(`Delete "${block.title}"?${scope}`)) return;
+            onClick={async () => {
+              const repeats = block.days.length === 7 ? "It repeats every day. " : block.days.length > 1 ? `It repeats on ${days}. ` : "";
+              if (!(await confirm({
+                title: `Delete “${block.title}”?`,
+                message: `${repeats}${repeats ? "All of them will be removed, and this" : "This"} cannot be undone.`,
+                action: "Delete",
+                destructive: true,
+              }))) return;
               setError(null);
               const data = new FormData();
               data.set("id", block.id);

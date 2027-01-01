@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarClock, Clock, Loader2, Plus, Trash2, X } from "lucide-react";
 
+import { useConfirm } from "@/components/confirm-dialog";
 import { form, SessionNotices, type Run } from "@/components/session-notices";
 import { boxTarget, releaseTimer } from "@/components/timer-auto-pause";
 import { Button } from "@/components/ui/button";
@@ -231,6 +232,12 @@ function WaitingCard({ item, pending, canPick, run, onPick }: {
   onPick: () => void;
 }) {
   const rank = quadrant(item);
+  const confirm = useConfirm();
+  async function remove() {
+    const confirmed = await confirm({ title: `Remove “${item.title}”?`, message: "It will be removed from your waiting list.", action: "Remove", destructive: true });
+    if (confirmed) run(() => removePlanItem(form({ id: item.id })));
+  }
+
   return (
     <li className="bg-card rounded-xl border p-4">
       <div className="flex items-start justify-between gap-2">
@@ -241,7 +248,7 @@ function WaitingCard({ item, pending, canPick, run, onPick }: {
           </p>
         </div>
         <Button type="button" variant="ghost" size="icon" disabled={pending} aria-label={`Remove ${item.title}`} className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => { if (window.confirm(`Remove "${item.title}" from your waiting list?`)) run(() => removePlanItem(form({ id: item.id }))); }}><Trash2 /></Button>
+          onClick={() => void remove()}><Trash2 /></Button>
       </div>
       <div className="mt-3 space-y-2">
         <Question label="Is it due soon?" value={item.dueSoon} disabled={pending} onAnswer={(answer) => run(() => answerPlanItem(form({ id: item.id, question: "dueSoon", answer })))} />
