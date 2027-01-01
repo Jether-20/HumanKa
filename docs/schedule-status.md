@@ -33,6 +33,10 @@ and delete.
   - **Continue today** moves the due date to today (`continueTask`), logged as
     DUE_DATE_CHANGED. The first day stays, so a schedule becomes a range.
   - **Archive** stops its timer and takes it off the board. Its history is kept.
+- Archive (`/user/archive`, opened from the Board) lists archived tasks and
+  deleted schedules. Restore keeps their status, dates, and focused time and logs
+  a RESTORED event. A planned task cannot be restored once its item has been
+  planned again, so an item never has two active boxes.
 - Choosing is optional: an unfinished task can still be moved, timed, edited, or
   finished. Schedule shows it as Unfinished and read-only until it is continued.
 - MISSED is history only. Until January 2027 midnight closed open tasks with that

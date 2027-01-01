@@ -54,7 +54,7 @@ export function ScheduleCard({ schedule, today, onEdit }: {
           <Button type="button" variant="ghost" size="sm" disabled={pending} aria-label={`Delete ${schedule.title}`}
             className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => {
-              if (!window.confirm(`Delete "${schedule.title}"? It will be removed from Schedule and Kanban. Its history will be kept.`)) return;
+              if (!window.confirm(`Delete "${schedule.title}"? It will be removed from Schedule and Kanban. You can restore it from Archive on the Board.`)) return;
               setError(null);
               const data = new FormData();
               data.set("id", schedule.id);

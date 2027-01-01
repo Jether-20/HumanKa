@@ -15,6 +15,7 @@ import {
   continueTaskSchema,
   createTaskSchema,
   moveTaskSchema,
+  restoreTaskSchema,
   taskTimerSchema,
   updateTaskSchema,
   type TaskEventInput,
@@ -476,5 +477,54 @@ export async function archiveTask(formData: FormData): Promise<ActionResult> {
   }
 
   revalidateTaskViews();
+  return { ok: true };
+}
+
+/** Undoes archiving. Status, dates, and focused time come back as they were. */
+export async function restoreTask(formData: FormData): Promise<ActionResult> {
+  const userId = await currentUserId();
+  if (!userId) return EXPIRED;
+
+  const parsed = restoreTaskSchema.safeParse({ id: formString(formData, "id") });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+
+  const { id } = parsed.data;
+
+  try {
+    const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+      // Same per-user lock as planning, so an item cannot be planned again meanwhile.
+      await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
+      const task = await tx.task.findFirst({
+        where: { id, userId, archivedAt: { not: null } },
+        include: { timeBox: { select: { itemId: true } } },
+      });
+      if (!task) return { ok: false, error: "That task is no longer in the archive." };
+
+      // Archiving a planned task returned its item to the waiting list. An item
+      // has at most one active or finished box, so it may have been replaced.
+      if (task.timeBox) {
+        const replaced = await tx.timeBox.findFirst({
+          where: { itemId: task.timeBox.itemId, taskId: { not: id }, task: { OR: [
+            { status: TaskStatus.COMPLETED },
+            { status: { in: [TaskStatus.TODO, TaskStatus.IN_PROGRESS] }, archivedAt: null },
+          ] } },
+          select: { id: true },
+        });
+        if (replaced) return { ok: false, error: "This task was already planned again in Today's Plan." };
+      }
+
+      await tx.task.update({ where: { id, userId }, data: { archivedAt: null } });
+      await recordEvents(tx, id, userId, [{ type: "RESTORED", payload: { status: task.status } }]);
+      return { ok: true };
+    });
+    if (!result.ok) return result;
+  } catch (error) {
+    return failed(error);
+  }
+
+  revalidateTaskViews();
+  revalidatePath("/user/archive");
   return { ok: true };
 }

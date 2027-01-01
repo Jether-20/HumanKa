@@ -134,8 +134,7 @@ export function TaskBoard({
   }
 
   function onArchive({ id, title }: BoardTask) {
-    // No page lists archived tasks yet, so ask first.
-    if (!window.confirm(`Archive "${title}"? It leaves the board, and its history is kept.`)) return;
+    if (!window.confirm(`Archive "${title}"? You can restore it from Archive.`)) return;
     run(() => archiveTask(form({ id })), () => {
       if (running?.taskId === id) releaseTimer(targetOf(id, running.boxId));
     }, () => {

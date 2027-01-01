@@ -110,10 +110,8 @@ export function TaskEditor({
                 disabled={saving || archiving}
                 className="text-destructive hover:text-destructive hover:bg-destructive/10"
                 onClick={(event) => {
-                  // There is no way to bring a task back from the board yet, so ask
-                  // first. Without JavaScript the form still posts and archives,
-                  // which is the safe outcome either way: the row and its whole
-                  // history stay in the database.
+                  // Without JavaScript the form still posts and archives, which is
+                  // safe: the task can be restored from Archive.
                   if (!window.confirm(`Archive "${title}"?`)) {
                     event.preventDefault();
                   }
@@ -125,8 +123,7 @@ export function TaskEditor({
             </div>
 
             <p className="text-muted-foreground mt-3 text-xs">
-              Archiving takes the card off the board. Nothing is deleted — the task
-              and its events stay in the log.
+              Archiving takes the card off the board. You can restore it from Archive.
             </p>
           </form> : null}
         </div>

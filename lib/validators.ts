@@ -191,6 +191,7 @@ export const taskTimerSchema = z.object({
     .min(1, "Use at least 1 minute.").max(TIMER_MAX_MINUTES, `Use up to ${TIMER_MAX_MINUTES} minutes.`).optional(),
 });
 export const archiveTaskSchema = z.object({ id: taskIdSchema });
+export const restoreTaskSchema = z.object({ id: taskIdSchema });
 export const continueTaskSchema = z.object({ id: taskIdSchema });
 
 /**
@@ -233,6 +234,7 @@ export const taskEventPayloadSchemas = {
     to: taskPrioritySchema,
   }),
   ARCHIVED: z.object({ status: taskStatusSchema }),
+  RESTORED: z.object({ status: taskStatusSchema }),
 } as const;
 
 /**

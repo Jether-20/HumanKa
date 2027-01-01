@@ -45,10 +45,12 @@ function setup() {
       update: async (args) => patch(args),
       updateMany: async (args) => patch(args),
     },
-    timeBox: { findFirst: async ({ where }) => boxes.find((box) => box.id === where.id && box.userId === where.userId && !box.task.archivedAt) ?? null },
+    timeBox: { findFirst: async ({ where }) => where.itemId
+      ? boxes.find((box) => box.itemId === where.itemId && box.task.id !== where.taskId.not && (box.task.status === "COMPLETED" || !box.task.archivedAt)) ?? null
+      : boxes.find((box) => box.id === where.id && box.userId === where.userId && !box.task.archivedAt) ?? null },
     task: {
       findFirst: async ({ where }) => {
-        const task = allTasks().find((item) => item.id === where.id && item.userId === where.userId && !item.archivedAt);
+        const task = allTasks().find((item) => item.id === where.id && item.userId === where.userId && !!item.archivedAt === !!where.archivedAt);
         return task ? { ...task, timeBox: boxes.find((box) => box.task === task) ?? null, schedule: task.schedule ?? null } : null;
       },
       update: async ({ where, data }) => { Object.assign(allTasks().find((item) => item.id === where.id), data); },
@@ -72,7 +74,7 @@ function setup() {
     return action(data);
   };
   const plan = load("lib/actions/time-boxing.ts");
-  const { moveTask, runTaskTimer, archiveTask, continueTask, updateTask } = load("lib/actions/tasks.ts");
+  const { moveTask, runTaskTimer, archiveTask, continueTask, updateTask, restoreTask } = load("lib/actions/tasks.ts");
   const { POST } = load("app/api/goals/timer/route.ts");
   return {
     boxes, tasks, sessions, events, state, userId,
@@ -80,6 +82,7 @@ function setup() {
     move: (task, status) => call(moveTask, { id: task.id, status }),
     continueToday: (task) => call(continueTask, { id: task.id }),
     edit: (task, values) => call(updateTask, { id: task.id, title: "T", notes: "", dueTime: "", priority: "HIGH", ...values }),
+    restore: (task) => call(restoreTask, { id: task.id }),
     archive: (task) => call(archiveTask, { id: task.id }),
     timer: (box, operation) => call(plan.runBoxTimer, { id: box.id, operation }),
     verify: (values) => call(plan.verifyFocus, values),
@@ -331,6 +334,30 @@ test("a scheduled task is archived from the board only once its day has passed",
   t.mock.timers.setTime(at("00:10", "2026-12-15").getTime());
   assert.equal((await f.archive(task)).ok, true);
   assert.ok(task.archivedAt);
+});
+
+test("restoring brings a task back as it was, unless its item was planned again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
+  const f = setup();
+  const [task] = f.tasks;
+  assert.equal((await f.restore(task)).ok, false, "only archived tasks can be restored");
+  await f.taskTimer(task, "start");
+  await f.archive(task);
+  const owner = f.state.session;
+  f.state.session = { user: { id: randomUUID(), role: "user", emailVerified: true } };
+  assert.equal((await f.restore(task)).ok, false);
+  f.state.session = owner;
+  assert.deepEqual(await f.restore(task), { ok: true });
+  assert.deepEqual([task.archivedAt, task.status], [null, "IN_PROGRESS"]);
+  assert.deepEqual([f.events.at(-1).type, f.events.at(-1).payload], ["RESTORED", { status: "IN_PROGRESS" }]);
+  assert.ok(f.sessions.every((session) => session.endedAt), "its timer stays stopped");
+
+  const [first, second] = f.boxes;
+  first.itemId = second.itemId = randomUUID();
+  first.task.archivedAt = new Date();
+  assert.equal((await f.restore(first.task)).ok, false);
+  second.task.archivedAt = new Date();
+  assert.deepEqual(await f.restore(first.task), { ok: true });
 });
 
 test("the board shows open tasks however late, and sessions follow the same rule", async () => {
