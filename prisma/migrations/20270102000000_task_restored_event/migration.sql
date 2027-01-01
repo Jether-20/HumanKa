@@ -1,0 +1,1 @@
+ALTER TYPE "TaskEventType" ADD VALUE 'RESTORED';

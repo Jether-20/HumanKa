@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Archive } from "lucide-react";
 
 import { TaskBoard } from "@/components/board/task-board";
 import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { NewTaskForm } from "@/components/board/new-task-form";
 import { RoutineNow } from "@/components/board/routine-now";
+import { Button } from "@/components/ui/button";
 import { prisma } from "@/db/prisma";
 import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
@@ -64,7 +67,16 @@ export default async function DashboardPage() {
               {scheduled > 0 ? ` · ${scheduled} from Schedule` : ""}
             </p>
           </div>
-          <NewTaskForm />
+          <div className="flex shrink-0 items-start gap-2">
+            {/* Icon only on phones, where the heading needs the room. */}
+            <Button asChild variant="outline" className="max-sm:size-9 max-sm:px-0">
+              <Link href="/user/archive" aria-label="Archive" title="Archive">
+                <Archive aria-hidden />
+                <span className="max-sm:hidden">Archive</span>
+              </Link>
+            </Button>
+            <NewTaskForm />
+          </div>
         </div>
       </TaskBoard>
     </div>

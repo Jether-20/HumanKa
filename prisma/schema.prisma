@@ -271,6 +271,7 @@ enum TaskEventType {
   DUE_TIME_CHANGED
   PRIORITY_CHANGED
   ARCHIVED
+  RESTORED
 }
 
 model Goal {
