@@ -7,9 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { IDLE_PAUSE_MS, IDLE_RESERVE_MS } from "@/lib/goal-progress";
 
-// localStorage: the timer this browser started or resumed, as a goal id or
-// "box:<time box id>". Only that
-// browser auto-pauses it, so closing a tab on another device never does.
+// localStorage: the timer this browser started or resumed, as a goal id,
+// "box:<time box id>", or "task:<task id>". Only that browser auto-pauses it, so closing a tab on another device never does.
 const OWNED_KEY = "humanka:timer-goal";
 // sessionStorage: survives a reload of the same tab but not closing it.
 const PAUSED_KEY = "humanka:timer-auto-paused";
@@ -20,6 +19,9 @@ const HANDOFF_DELAY_MS = 1_000;
 // Activity reaches the server at most this often; the idle limits are hours long.
 const PING_EVERY_MS = 5 * 60_000;
 const CHECK_EVERY_MS = 30_000;
+// A page knows only the activity from when it rendered, so its clock would stop an
+// hour later. Refreshing well before that keeps it in step with the server.
+const REFRESH_EVERY_MS = 30 * 60_000;
 const REMINDER_AT_MS = IDLE_PAUSE_MS - 30 * 60_000;
 
 type Prompt = { kind: "idle" | "paused" | "verify"; href: string };
@@ -29,9 +31,15 @@ export function boxTarget(boxId: string) {
   return `box:${boxId}`;
 }
 
+/** The timer target of a board task that has no time box. */
+export function taskTarget(taskId: string) {
+  return `task:${taskId}`;
+}
+
 /** The page that shows a timer and lets the user verify its reserved time. */
 function timerPage(target: string) {
-  return target.startsWith("box:") ? "/user/schedule/plan" : "/user/goals";
+  if (target.startsWith("box:")) return "/user/schedule/plan";
+  return target.startsWith("task:") ? "/dashboard" : "/user/goals";
 }
 
 export function claimTimer(target: string) {
@@ -117,6 +125,7 @@ export function TimerAutoPause() {
 
     let lastActivity = Date.now();
     let lastPing = 0;
+    let lastRefresh = Date.now();
     // 0 active, 1 reserving, 2 reminded, 3 paused: each check-in fires once per idle stretch.
     let stage = 0;
     const ping = (target: string) => {
@@ -127,6 +136,7 @@ export function TimerAutoPause() {
           // Finished or stopped elsewhere, such as from the board.
           if (result && !result.open) releaseTimer(target);
           if (result?.needsVerify) { setPrompt({ kind: "verify", href: timerPage(target) }); router.refresh(); }
+          else if (result?.open && Date.now() - lastRefresh >= REFRESH_EVERY_MS) { lastRefresh = Date.now(); router.refresh(); }
         })
         .catch(() => {});
     };

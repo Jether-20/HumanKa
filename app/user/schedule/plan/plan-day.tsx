@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { CalendarClock, Clock, Loader2, Plus, Trash2, X } from "lucide-react";
 
+import { form, SessionNotices, type Run } from "@/components/session-notices";
+import { boxTarget, releaseTimer } from "@/components/timer-auto-pause";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { addPlanItems, answerPlanItem, removePlanItem, savePlan, setDailyTaskLimit } from "@/lib/actions/time-boxing";
+import { addPlanItems, answerPlanItem, removePlanItem, runBoxTimer, savePlan, setDailyTaskLimit } from "@/lib/actions/time-boxing";
 import { manilaWeekday, routineForDay, type RoutineBlock } from "@/lib/routine";
 import { formatScheduleTimeRange } from "@/lib/schedule-calendar";
 import {
@@ -16,7 +18,7 @@ import {
   quadrant, rankItems, stretchedLength, timeOf, type RankableItem,
 } from "@/lib/time-boxing";
 import type { Underestimate } from "@/lib/time-box-insights";
-import { BoxCard, duration, form, SessionNotices, type BoxSession, type Run, type TodayBox } from "./box-card";
+import { BoxCard, duration, type BoxSession, type TodayBox } from "./box-card";
 
 type WaitingItem = RankableItem & { title: string; later: boolean };
 
@@ -90,7 +92,9 @@ export function PlanDay({ serverNow, limit, items, boxes, sessions, habit, routi
         </p>
       )}
       {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
-      <SessionNotices sessions={sessions} todayBoxIds={boxes.map((box) => box.id)} pending={pending} run={run} />
+      <SessionNotices sessions={sessions} pending={pending} run={run}
+        left={sessions.find((session) => session.open && !boxes.some((box) => box.id === session.boxId))}
+        onStop={({ boxId }) => run(() => runBoxTimer(form({ id: boxId, operation: "pause" })), () => releaseTimer(boxTarget(boxId)))} />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">

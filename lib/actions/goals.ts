@@ -119,8 +119,8 @@ export async function mutateGoal(form: FormData): Promise<GoalActionResult> {
         return;
       }
       if (operation === "start") {
-        // A paused time box gives up the slot; its counted time is already saved.
-        if (openSession?.timeBoxId && !openSession.runningSince) {
+        // A paused time box or board task gives up the slot; its counted time is already saved.
+        if (openSession && !openSession.goalId && !openSession.runningSince) {
           await tx.goalWorkSession.update({ where: { id: openSession.id }, data: { endedAt: now } });
         } else if (openSession) throw new GoalError("Stop your current work session before starting another goal timer.");
         await tx.goalWorkSession.create({ data: { goalId, userId, startedAt: now, runningSince: now, lastActivityAt: now } });

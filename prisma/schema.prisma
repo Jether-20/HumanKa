@@ -213,6 +213,10 @@ model Task {
   events          TaskEvent[]
   schedule        Schedule?
   timeBox         TimeBox?
+  /// Total focused time at which the board countdown reaches zero. Null counts up.
+  timerTargetMs   Float?
+  /// Only focus timed directly on the task; a planned task's is on its time box.
+  workSessions    GoalWorkSession[]
 
   @@index([userId, status, position])
   @@index([userId, startDate, dueDate])
@@ -314,8 +318,8 @@ model GoalTask {
   @@map("goal_task")
 }
 
-/// Focused time on either a goal or a time box; a check constraint requires
-/// exactly one of the two.
+/// Focused time on a goal, a time box, or a board task; a check constraint
+/// requires exactly one of the three.
 model GoalWorkSession {
   id          String @id @default(uuid()) @db.Uuid
   goalId      String? @db.Uuid
@@ -332,10 +336,13 @@ model GoalWorkSession {
   endedAt     DateTime?
   timeBoxId   String? @db.Uuid
   timeBox     TimeBox? @relation(fields: [timeBoxId], references: [id], onDelete: Cascade)
+  taskId      String? @db.Uuid
+  task        Task? @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   // A partial unique index in the migration enforces one open session per user.
   @@index([goalId, startedAt])
   @@index([timeBoxId])
+  @@index([taskId])
   @@map("goal_work_session")
 }
 

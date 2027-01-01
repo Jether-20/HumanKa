@@ -7,6 +7,7 @@ import {
   TASK_NOTES_MAX,
   TASK_TITLE_MAX,
 } from "@/lib/constants/tasks";
+import { TIMER_MAX_MINUTES } from "@/lib/task-timer";
 
 export const USERNAME_REGEX = /^[a-z0-9_]+$/;
 export const MIN_AGE = 13;
@@ -183,6 +184,13 @@ export const updateTaskSchema = taskInputSchema.extend({ id: taskIdSchema });
 export const moveTaskSchema = z.object({
   id: taskIdSchema,
   status: editableTaskStatusSchema,
+});
+/** Without minutes, the timer counts up. */
+export const taskTimerSchema = z.object({
+  id: taskIdSchema,
+  operation: z.enum(["start", "continue", "set", "pause"]),
+  minutes: z.coerce.number({ error: "Enter minutes." }).int("Use whole minutes.")
+    .min(1, "Use at least 1 minute.").max(TIMER_MAX_MINUTES, `Use up to ${TIMER_MAX_MINUTES} minutes.`).optional(),
 });
 export const archiveTaskSchema = z.object({ id: taskIdSchema });
 

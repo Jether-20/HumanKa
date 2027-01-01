@@ -6,6 +6,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { DraggableTask } from "@/components/board/draggable-task";
 import { TaskEditor } from "@/components/board/task-editor";
 import { TaskMoveMenu } from "@/components/board/task-move-menu";
+import { TaskTimerRow } from "@/components/board/task-timer";
 import { TaskViewer } from "@/components/board/task-viewer";
 import { TaskPriority, TaskStatus } from "@/generated/prisma/enums";
 import {
@@ -18,6 +19,7 @@ import {
   formatDueDate,
   formatDueTime,
 } from "@/lib/task-format";
+import type { TaskSession } from "@/lib/task-timer";
 import type { BoardTask } from "@/lib/tasks";
 import { cn } from "@/lib/utils";
 
@@ -68,14 +70,23 @@ function dueDateTone(task: BoardTask) {
   return { text: stamp, className: "text-muted-foreground" };
 }
 
+export type TaskTimerProps = {
+  sessions: TaskSession[];
+  serverNow: number;
+  onStart: (task: BoardTask) => void;
+  onPause: (task: BoardTask) => void;
+};
+
 export function TaskCard({
   task,
   pending = false,
   onMove,
+  timer,
 }: {
   task: BoardTask;
   pending?: boolean;
   onMove: (id: string, status: TaskStatus) => void;
+  timer: TaskTimerProps;
 }) {
   const viewerRef = useRef<HTMLDialogElement>(null);
   const due = dueDateTone(task);
@@ -102,8 +113,8 @@ export function TaskCard({
 
   return (
     <DraggableTask id={task.id} status={task.status} disabled={pending}>
-      <div className="group relative has-[[data-open]]:z-30">
-        {/* The card itself opens the details. Quick actions sit beside it,
+      <div className={cn("bg-card group relative rounded-lg border border-l-[3px] has-[[data-open]]:z-30", priority.edge)}>
+        {/* The top of the card opens the details. Quick actions and the timer sit beside it,
             not inside it, so no button is nested in another. */}
         <div
           role="button"
@@ -111,10 +122,7 @@ export function TaskCard({
           aria-haspopup="dialog"
           onClick={openDetails}
           onKeyDown={onKeyDown}
-          className={cn(
-            "bg-card hover:bg-muted/40 focus-visible:ring-ring cursor-pointer rounded-lg border border-l-[3px] px-3 py-2.5 outline-none transition-colors focus-visible:ring-2",
-            priority.edge
-          )}
+          className="hover:bg-muted/40 focus-visible:ring-ring cursor-pointer rounded-md px-3 py-2.5 outline-none transition-colors focus-visible:ring-2"
         >
           {/* On touch screens the quick actions always show, so keep the title clear of them. */}
           <div className="flex items-start gap-2 [@media(hover:none)]:pr-16">
@@ -155,6 +163,15 @@ export function TaskCard({
             </p>
           ) : null}
         </div>
+
+        <TaskTimerRow
+          task={task}
+          sessions={timer.sessions.filter((session) => session.taskId === task.id)}
+          serverNow={timer.serverNow}
+          pending={pending}
+          onStart={() => timer.onStart(task)}
+          onPause={() => timer.onPause(task)}
+        />
 
         {/* Shown on hover or keyboard focus; always on touch screens, which have no hover. */}
         <div className="bg-card absolute top-1.5 right-1.5 flex items-center rounded-md border opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[data-open]]:opacity-100 [@media(hover:none)]:opacity-100">

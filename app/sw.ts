@@ -111,4 +111,15 @@ const serwist = new Serwist({
   },
 });
 
+// The countdown alert is shown through the worker, which Android requires.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then(async (windows) => {
+      if (windows[0]) await windows[0].focus();
+      else await self.clients.openWindow("/dashboard");
+    }),
+  );
+});
+
 serwist.addEventListeners();

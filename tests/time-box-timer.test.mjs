@@ -16,6 +16,9 @@ function setup() {
     return { id: randomUUID(), userId, date: new Date("2026-12-14"), task };
   };
   const boxes = [newBox(), newBox()];
+  // Board tasks that were never planned, so they have no time box.
+  const tasks = [newBox().task, newBox().task];
+  const allTasks = () => [...boxes.map((box) => box.task), ...tasks];
   const sessions = [];
   const events = [];
   const state = { session: { user: { id: userId, role: "user", emailVerified: true } } };
@@ -25,6 +28,8 @@ function setup() {
     && (where.goalId === undefined || row.goalId === where.goalId)
     && (typeof where.timeBoxId !== "string" || row.timeBoxId === where.timeBoxId)
     && (typeof where.timeBoxId !== "object" || row.timeBoxId !== null)
+    && (where.taskId === undefined || row.taskId === where.taskId)
+    && (where.OR === undefined || where.OR.some((option) => matches({ userId: where.userId, ...option })(row)))
     && (where.timeBox === undefined || boxes.find((box) => box.id === row.timeBoxId)?.task.id === where.timeBox.taskId);
   const patch = ({ where, data }) => { Object.assign(sessions.find((row) => row.id === where.id), data); return { count: 1 }; };
   const prisma = {
@@ -34,19 +39,20 @@ function setup() {
       findFirst: async ({ where }) => { const row = sessions.find(matches(where)); return row ? { ...row } : null; },
       create: async ({ data }) => {
         assert.ok(!sessions.some((row) => !row.endedAt), "only one open session per user");
-        sessions.push({ id: randomUUID(), goalId: null, timeBoxId: null, elapsedMs: 0, pendingMs: 0, endedAt: null, ...data });
+        sessions.push({ id: randomUUID(), goalId: null, timeBoxId: null, taskId: null, elapsedMs: 0, pendingMs: 0, endedAt: null, ...data });
       },
+      findMany: async ({ where }) => sessions.filter(matches(where)),
       update: async (args) => patch(args),
       updateMany: async (args) => patch(args),
     },
     timeBox: { findFirst: async ({ where }) => boxes.find((box) => box.id === where.id && box.userId === where.userId && !box.task.archivedAt) ?? null },
     task: {
       findFirst: async ({ where }) => {
-        const task = boxes.find((box) => box.task.id === where.id && box.userId === where.userId)?.task;
-        return task ? { ...task } : null;
+        const task = allTasks().find((item) => item.id === where.id && item.userId === where.userId && !item.archivedAt);
+        return task ? { ...task, timeBox: boxes.find((box) => box.task === task) ?? null, schedule: null } : null;
       },
-      update: async ({ where, data }) => { Object.assign(boxes.find((box) => box.task.id === where.id).task, data); },
-      updateMany: async ({ where, data }) => { Object.assign(boxes.find((box) => box.task.id === where.id).task, data); return { count: 1 }; },
+      update: async ({ where, data }) => { Object.assign(allTasks().find((item) => item.id === where.id), data); },
+      updateMany: async ({ where, data }) => { Object.assign(allTasks().find((item) => item.id === where.id), data); return { count: 1 }; },
     },
     taskEvent: { create: async ({ data }) => { events.push(data); }, createMany: async ({ data }) => { events.push(...data); } },
   };
@@ -67,12 +73,15 @@ function setup() {
     return action(data);
   };
   const plan = load("lib/actions/time-boxing.ts");
-  const { moveTask } = load("lib/actions/tasks.ts");
+  const { moveTask, runTaskTimer, archiveTask } = load("lib/actions/tasks.ts");
   const { POST } = load("app/api/goals/timer/route.ts");
   return {
-    boxes, sessions, events, state, userId,
+    boxes, tasks, sessions, events, state, userId,
+    taskTimer: (task, operation, minutes) => call(runTaskTimer, { id: task.id, operation, ...(minutes === undefined ? {} : { minutes }) }),
+    move: (task, status) => call(moveTask, { id: task.id, status }),
+    archive: (task) => call(archiveTask, { id: task.id }),
     timer: (box, operation) => call(plan.runBoxTimer, { id: box.id, operation }),
-    verify: (values) => call(plan.verifyBoxFocus, values),
+    verify: (values) => call(plan.verifyFocus, values),
     finish: (box) => call(moveTask, { id: box.task.id, status: "COMPLETED" }),
     post: (operation, target) => POST(new Request("http://localhost/api/goals/timer", { method: "POST", body: new URLSearchParams({ operation, target }) })),
   };
@@ -176,6 +185,97 @@ test("the timer endpoint reports whether a target is still open", async (t) => {
   for (const [operation, id] of [["stop", target], ["pause", "box:nope"], ["pause", ""]]) assert.equal((await f.post(operation, id)).status, 400);
 });
 
+test("a board task counts up, pauses, continues, and stops when it leaves In Progress", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
+  const f = setup();
+  const [task] = f.tasks;
+  assert.deepEqual(await f.taskTimer(task, "start"), { ok: true, boxId: null });
+  assert.equal(task.status, "IN_PROGRESS");
+  assert.equal(task.timerTargetMs, null);
+  assert.deepEqual([f.sessions[0].taskId, f.sessions[0].timeBoxId, f.sessions[0].goalId], [task.id, null, null]);
+
+  t.mock.timers.setTime(at("09:10").getTime());
+  assert.equal((await f.taskTimer(task, "pause")).ok, true);
+  assert.equal((await f.taskTimer(task, "pause")).ok, false);
+  t.mock.timers.setTime(at("09:30").getTime());
+  await f.taskTimer(task, "continue");
+  t.mock.timers.setTime(at("09:35").getTime());
+  assert.deepEqual(await f.move(task, "COMPLETED"), { ok: true });
+  assert.ok(f.sessions.every((session) => session.endedAt && !session.runningSince));
+  assert.equal(f.sessions.reduce((sum, session) => sum + session.elapsedMs, 0), 15 * 60_000);
+  assert.equal((await f.taskTimer(task, "start")).ok, false, "a finished task cannot be timed");
+
+  const [, other] = f.tasks;
+  await f.taskTimer(other, "start");
+  assert.deepEqual(await f.archive(other), { ok: true });
+  assert.ok(f.sessions.every((session) => session.endedAt), "deleting a task stops its timer");
+});
+
+test("a countdown starts from now and survives pausing", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
+  const f = setup();
+  const [task] = f.tasks;
+  await f.taskTimer(task, "start", "25");
+  assert.equal(task.timerTargetMs, 25 * 60_000);
+  t.mock.timers.setTime(at("09:10").getTime());
+  await f.taskTimer(task, "pause");
+  await f.taskTimer(task, "continue");
+  assert.equal(task.timerTargetMs, 25 * 60_000, "continuing keeps the countdown");
+  t.mock.timers.setTime(at("09:30").getTime());
+  await f.taskTimer(task, "set", "5");
+  assert.equal(task.timerTargetMs, 35 * 60_000, "more time is added to the 30 minutes already focused");
+  assert.ok(f.sessions.at(-1).runningSince, "changing the display keeps it running");
+  await f.taskTimer(task, "set");
+  assert.equal(task.timerTargetMs, null);
+  for (const minutes of ["0", "721", "1.5", "x"]) assert.equal((await f.taskTimer(task, "set", minutes)).ok, false);
+});
+
+test("board tasks share the one timer with boxes, and planned tasks use their box", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
+  const f = setup();
+  const [box] = f.boxes;
+  assert.deepEqual(await f.taskTimer(box.task, "start", "15"), { ok: true, boxId: box.id });
+  assert.deepEqual([f.sessions[0].timeBoxId, f.sessions[0].taskId], [box.id, null]);
+  assert.equal((await f.taskTimer(f.tasks[0], "start")).ok, false);
+  assert.equal(f.tasks[0].status, "TODO");
+  assert.equal(f.tasks[0].timerTargetMs, undefined, "a refused start changes nothing");
+  assert.equal((await f.taskTimer(box.task, "pause")).ok, true);
+
+  await f.taskTimer(f.tasks[0], "start");
+  assert.equal((await f.timer(box, "start")).ok, false);
+  assert.deepEqual(await (await f.post("status", `task:${f.tasks[0].id}`)).json(), { open: true, needsVerify: false });
+  await f.post("pause", `task:${f.tasks[0].id}`);
+  assert.equal(f.sessions.at(-1).runningSince, null);
+});
+
+test("task timers require the owner and a task for today, but an old one can be stopped", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
+  const f = setup();
+  const [task, later] = f.tasks;
+  const owner = f.state.session;
+  for (const session of [null, { user: { id: randomUUID(), role: "user", emailVerified: true } }]) {
+    f.state.session = session;
+    assert.equal((await f.taskTimer(task, "start")).ok, false);
+  }
+  f.state.session = owner;
+  later.startDate = later.dueDate = new Date("2026-12-15");
+  assert.equal((await f.taskTimer(later, "start")).ok, false);
+  await f.taskTimer(task, "start");
+  t.mock.timers.setTime(at("00:10", "2026-12-15").getTime());
+  task.status = "MISSED";
+  assert.equal((await f.taskTimer(task, "continue")).ok, false);
+  assert.equal((await f.taskTimer(task, "pause")).ok, true);
+});
+
+test("the timer face counts up, down, and into overtime", () => {
+  const { timerFace } = typescriptLoader()("lib/task-timer.ts");
+  assert.deepEqual(timerFace(61_000, null), { mode: "up", label: "00:01:01" });
+  assert.deepEqual(timerFace(0, 1_500_000), { mode: "down", label: "00:25:00" });
+  assert.deepEqual(timerFace(1_499_500, 1_500_000), { mode: "down", label: "00:00:01" });
+  assert.deepEqual(timerFace(1_500_000, 1_500_000), { mode: "over", label: "+00:00:00" });
+  assert.deepEqual(timerFace(1_630_000, 1_500_000), { mode: "over", label: "+00:02:10" });
+});
+
 test("a goal timer replaces a paused box but not a running one", async () => {
   const userId = randomUUID();
   const goal = { id: randomUUID(), userId, startDate: new Date("2020-01-01"), startedAt: new Date(), archivedAt: null, completedAt: null };
@@ -224,11 +324,15 @@ test("the migration keeps goal sessions and requires exactly one owner", async (
     await db.query(`INSERT INTO task (id, "userId", title, position, "startDate", "updatedAt") VALUES ($1, $2, 'T', 0, '2026-12-14', NOW())`, [task, user]);
     await db.query(`INSERT INTO plan_item (id, "userId", title, "updatedAt") VALUES ($1, $2, 'T', NOW())`, [item, user]);
     await db.query(`INSERT INTO time_box (id, "userId", "itemId", "taskId", date, "plannedStart", "plannedEnd") VALUES ($1, $2, $3, $4, '2026-12-14', '10:00', '11:00')`, [box, user, item, task]);
-    const insert = (goalId, boxId) => db.query(`INSERT INTO goal_work_session (id, "goalId", "timeBoxId", "userId") VALUES ($1, $2, $3, $4)`, [randomUUID(), goalId, boxId, user]);
+    const insert = (goalId, boxId, taskId = null) => db.query(`INSERT INTO goal_work_session (id, "goalId", "timeBoxId", "taskId", "userId") VALUES ($1, $2, $3, $4, $5)`, [randomUUID(), goalId, boxId, taskId, user]);
     await assert.rejects(insert(null, null), { code: "23514" });
     await assert.rejects(insert(goal, box), { code: "23514" });
+    await assert.rejects(insert(null, box, task), { code: "23514" });
     await insert(null, box);
     await assert.rejects(insert(goal, null), { code: "23505" });
+    await assert.rejects(insert(null, null, task), { code: "23505" });
+    await db.query(`UPDATE goal_work_session SET "endedAt" = NOW()`);
+    await insert(null, null, task);
   } finally {
     await db.close();
   }

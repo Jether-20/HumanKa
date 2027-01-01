@@ -9,8 +9,8 @@ import { auth } from "@/lib/auth";
 import { nextBoardDayStart } from "@/lib/board-day";
 import { calendarDayKey } from "@/lib/calendar";
 import { dayBoxesWhere, openSchedulesWhere, waitingItemsWhere } from "@/lib/day-plan";
-import { stopBoxTimer } from "@/lib/focus-session";
-import { settleIdleSession, stoppedSession, verifiedSession } from "@/lib/goal-progress";
+import { startFocusSession, stopTaskTimer } from "@/lib/focus-session";
+import { stoppedSession, verifiedSession } from "@/lib/goal-progress";
 import { focusVerifySchema } from "@/lib/goal-validation";
 import { expireTasks } from "@/lib/task-expiry";
 import { busyIntervals, quadrant, quadrantPriority, slotsAreFree, timeOf } from "@/lib/time-boxing";
@@ -203,7 +203,7 @@ export async function moveBoxToAnotherDay(formData: FormData): Promise<PlanActio
         data: { archivedAt: now },
       });
       if (!updated.count) return { ok: false, error: "This task changed. Refresh and try again." };
-      if (task.status === "IN_PROGRESS") await stopBoxTimer(tx, userId, task.id, now);
+      if (task.status === "IN_PROGRESS") await stopTaskTimer(tx, userId, task.id, now);
       await tx.taskEvent.create({
         data: { taskId: task.id, userId, type: "ARCHIVED", payload: { status: task.status }, createdAt: now },
       });
@@ -239,9 +239,9 @@ export async function runBoxTimer(formData: FormData): Promise<PlanActionResult>
       // Same per-user lock as the goal timer, so the two never race for the slot.
       await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
       const now = new Date();
-      const open = await tx.goalWorkSession.findFirst({ where: { userId, endedAt: null } });
 
       if (operation === "pause") {
+        const open = await tx.goalWorkSession.findFirst({ where: { userId, endedAt: null } });
         if (open?.timeBoxId !== id) return { ok: false, error: "This timer changed. Refresh and try again." };
         await tx.goalWorkSession.update({ where: { id: open.id }, data: stoppedSession(open, now) });
         return { ok: true };
@@ -254,29 +254,7 @@ export async function runBoxTimer(formData: FormData): Promise<PlanActionResult>
       if (!active || calendarDayKey(now) !== box.date.toISOString().slice(0, 10)) {
         return { ok: false, error: "Only today's unfinished boxes can be timed." };
       }
-      if (open?.runningSince) {
-        const settled = settleIdleSession(open, now.getTime(), true);
-        // Three idle hours already paused it; otherwise it really is running.
-        if (!settled || settled.runningSince) {
-          return open.timeBoxId === id ? { ok: true } : { ok: false, error: "Another focus timer is running. Pause or stop it first." };
-        }
-        await tx.goalWorkSession.update({ where: { id: open.id }, data: settled });
-      }
-      if (open?.goalId) return { ok: false, error: "A goal session is paused. Stop it on the Goals page first." };
-      if (open?.timeBoxId === id) {
-        await tx.goalWorkSession.update({ where: { id: open.id }, data: { runningSince: now, lastActivityAt: now } });
-      } else {
-        // A box paused by closing its tab gives up the slot; its time is saved.
-        if (open) await tx.goalWorkSession.update({ where: { id: open.id }, data: { endedAt: now } });
-        await tx.goalWorkSession.create({ data: { timeBoxId: id, userId, startedAt: now, runningSince: now, lastActivityAt: now } });
-      }
-      if (task.status === "TODO") {
-        await tx.task.update({ where: { id: task.id, userId }, data: { status: "IN_PROGRESS" } });
-        await tx.taskEvent.create({
-          data: { taskId: task.id, userId, type: "MOVED", payload: { from: "TODO", to: "IN_PROGRESS" }, createdAt: now },
-        });
-      }
-      return { ok: true };
+      return startFocusSession(tx, userId, { timeBoxId: id }, task, now);
     });
     revalidatePlanViews();
     return result;
@@ -285,8 +263,8 @@ export async function runBoxTimer(formData: FormData): Promise<PlanActionResult>
   }
 }
 
-/** Records how much reserved idle time on a box was real focus. */
-export async function verifyBoxFocus(formData: FormData): Promise<PlanActionResult> {
+/** Records how much reserved idle time on a box or board task was real focus. */
+export async function verifyFocus(formData: FormData): Promise<PlanActionResult> {
   const user = await planUser();
   if (!user.ok) return user;
   const input = Object.fromEntries(formData);
@@ -299,7 +277,7 @@ export async function verifyBoxFocus(formData: FormData): Promise<PlanActionResu
   try {
     const result = await prisma.$transaction(async (tx): Promise<PlanActionResult> => {
       await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
-      const session = await tx.goalWorkSession.findFirst({ where: { id: target.data.id, userId, timeBoxId: { not: null } } });
+      const session = await tx.goalWorkSession.findFirst({ where: { id: target.data.id, userId, goalId: null } });
       if (!session || session.pendingMs <= 0) return { ok: false, error: "This time was already verified. Refresh to see it." };
       await tx.goalWorkSession.update({ where: { id: session.id }, data: verifiedSession(session, verify.data, new Date()) });
       return { ok: true };

@@ -8,7 +8,7 @@ import { RoutineNow } from "@/components/board/routine-now";
 import { prisma } from "@/db/prisma";
 import { getSession } from "@/lib/session";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
-import { countOpenTasksForDay, getBoard } from "@/lib/tasks";
+import { countOpenTasksForDay, getBoard, getBoardSessions } from "@/lib/tasks";
 import { boardDayStart, nextBoardDayStart } from "@/lib/board-day";
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export default async function DashboardPage() {
 
   const now = new Date();
   // Independent queries: run together so the greeting adds no extra wait.
-  const [board, tomorrowCount, routine] = await Promise.all([
+  const [board, tomorrowCount, routine, sessions] = await Promise.all([
     getBoard(session.user.id, now),
     countOpenTasksForDay(session.user.id, nextBoardDayStart(now)),
     // The whole routine is a handful of rows; the card picks today's blocks
@@ -32,6 +32,7 @@ export default async function DashboardPage() {
       where: { userId: session.user.id },
       select: { id: true, title: true, startTime: true, endTime: true, days: true },
     }),
+    getBoardSessions(session.user.id, now),
   ]);
   const tasks = BOARD_COLUMNS.flatMap((column) => board[column.status]);
   const total = tasks.length;
@@ -42,6 +43,7 @@ export default async function DashboardPage() {
       <BoardDayRefresh renderedDay={boardDayStart(now).getTime()} />
       <TaskBoard
         board={board}
+        sessions={sessions}
         greeting={{ firstName: session.user.firstName, serverNow: now.getTime(), tomorrowCount }}
       >
         <RoutineNow items={routine} serverNow={now.getTime()} />
