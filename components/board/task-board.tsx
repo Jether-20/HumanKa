@@ -4,15 +4,22 @@ import { useEffect, useOptimistic, useRef, useState, useTransition } from "react
 import { BoardColumn } from "@/components/board/board-column";
 import { DayGreeting } from "@/components/board/day-greeting";
 import { FocusCard, TimerDialog } from "@/components/board/task-timer";
+import { useServerClock } from "@/components/use-server-clock";
 import { clearCountdown, setCountdown } from "@/components/countdown-alert";
 import { form, SessionNotices, type Run } from "@/components/session-notices";
 import { boxTarget, claimTimer, releaseTimer, requestIdleNotifications, taskTarget } from "@/components/timer-auto-pause";
 import type { TaskStatus } from "@/generated/prisma/enums";
 import { moveTask, runTaskTimer } from "@/lib/actions/tasks";
-import { moveBoardTask } from "@/lib/board-state";
+import { moveBoardTask, timeBoardTask, type BoardMove } from "@/lib/board-state";
 import { BOARD_COLUMNS } from "@/lib/constants/tasks";
-import { focusedMilliseconds, type TaskSession } from "@/lib/task-timer";
+import { applyTaskTimer, focusedMilliseconds, type TaskSession } from "@/lib/task-timer";
 import type { Board, BoardTask } from "@/lib/tasks";
+
+type BoardChange = BoardMove | { id: string; timerTargetMs?: number | null };
+
+function changeBoard(board: Board, change: BoardChange) {
+  return "status" in change ? moveBoardTask(board, change) : timeBoardTask(board, change);
+}
 
 const targetOf = (taskId: string, boxId: string | null) => boxId ? boxTarget(boxId) : taskTarget(taskId);
 
@@ -22,7 +29,7 @@ const targetOf = (taskId: string, boxId: string | null) => boxId ? boxTarget(box
  */
 export function TaskBoard({
   board,
-  sessions,
+  sessions: savedSessions,
   greeting,
   children,
 }: {
@@ -32,7 +39,8 @@ export function TaskBoard({
   /** The board heading, placed between the greeting and the columns. */
   children: React.ReactNode;
 }) {
-  const [optimisticBoard, moveOptimistically] = useOptimistic(board, moveBoardTask);
+  const [optimisticBoard, changeOptimistically] = useOptimistic(board, changeBoard);
+  const [sessions, timeOptimistically] = useOptimistic(savedSessions, applyTaskTimer);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const saving = useRef(false);
@@ -42,6 +50,7 @@ export function TaskBoard({
 
   const onBoard = Object.values(optimisticBoard).flat();
   const running = sessions.find((session) => session.runningSince);
+  const clock = useServerClock(serverNow, !!running);
   // The focus card follows the running timer, or the last one paused, for as
   // long as its task stays In Progress.
   const inProgress = (session: TaskSession) => optimisticBoard.IN_PROGRESS.find((task) => task.id === session.taskId);
@@ -59,11 +68,13 @@ export function TaskBoard({
     else clearCountdown();
   }, [countdownLeft, countdownTitle, countdownTarget, serverNow]);
 
-  const run: Run = (action, onSuccess) => {
+  const run = (action: Parameters<Run>[0], onSuccess?: () => void, project?: () => void) => {
     if (pending || saving.current) return;
     saving.current = true;
     setError(null);
     startTransition(async () => {
+      // Shown at once; React drops it when the save settles, as with a move.
+      project?.();
       try {
         const result = await action();
         if (result.ok) onSuccess?.();
@@ -76,12 +87,17 @@ export function TaskBoard({
     });
   };
 
-  function runTimer(taskId: string, operation: "start" | "continue" | "set", minutes?: number) {
+  function runTimer({ id: taskId, title }: BoardTask, operation: "start" | "continue" | "set", minutes?: number) {
     requestIdleNotifications();
+    const now = clock.read();
+    const focusedMs = focusedMilliseconds(sessions.filter((session) => session.taskId === taskId), now);
     run(async () => {
       const result = await runTaskTimer(form({ id: taskId, operation, ...(minutes ? { minutes: String(minutes) } : {}) }));
       if (result.ok && operation !== "set") claimTimer(targetOf(taskId, result.boxId));
       return result;
+    }, undefined, () => {
+      changeOptimistically({ id: taskId, ...(operation === "continue" ? {} : { timerTargetMs: minutes ? focusedMs + minutes * 60_000 : null }) });
+      if (operation !== "set") timeOptimistically({ operation: "run", taskId, title, now: new Date(now) });
     });
   }
 
@@ -89,7 +105,7 @@ export function TaskBoard({
     const open = sessions.find((session) => session.taskId === taskId && session.open);
     run(() => runTaskTimer(form({ id: taskId, operation: "pause" })), () => {
       if (open) releaseTimer(targetOf(taskId, open.boxId));
-    });
+    }, () => timeOptimistically({ operation: "pause", taskId, title: "", now: new Date(clock.read()) }));
   }
 
   function chooseTimer(task: BoardTask) {
@@ -103,7 +119,7 @@ export function TaskBoard({
       return;
     }
     // A task already timed keeps its earlier choice; the focus card can change it.
-    if (sessions.some((session) => session.taskId === task.id)) runTimer(task.id, "continue");
+    if (sessions.some((session) => session.taskId === task.id)) runTimer(task, "continue");
     else chooseTimer(task);
   }
 
@@ -113,7 +129,7 @@ export function TaskBoard({
     saving.current = true;
     setError(null);
     startTransition(async () => {
-      moveOptimistically({ id, status, now: new Date() });
+      changeOptimistically({ id, status, now: new Date() });
       const data = new FormData();
       data.set("id", id);
       data.set("status", status);
@@ -147,13 +163,13 @@ export function TaskBoard({
           <FocusCard
             task={focused}
             sessions={focusedSessions}
-            serverNow={serverNow}
+            now={clock.now}
             pending={pending}
-            onContinue={() => runTimer(focused.id, "continue")}
+            onContinue={() => runTimer(focused, "continue")}
             onPause={() => pauseTimer(focused.id)}
             onFinish={() => onMove(focused.id, "COMPLETED")}
             onChange={() => chooseTimer(focused)}
-            onExtend={(minutes) => runTimer(focused.id, "set", minutes)}
+            onExtend={(minutes) => runTimer(focused, "set", minutes)}
           />
         ) : null}
       </div>
@@ -165,7 +181,7 @@ export function TaskBoard({
         {BOARD_COLUMNS.map((column) => (
           <BoardColumn key={column.status} id={column.status.toLowerCase()}
             {...column} tasks={optimisticBoard[column.status]} pending={pending} onMove={onMove}
-            timer={{ sessions, serverNow, onStart: startTimer, onPause: (task) => pauseTimer(task.id) }} />
+            timer={{ sessions, now: clock.now, onStart: startTimer, onPause: (task) => pauseTimer(task.id) }} />
         ))}
       </div>
       <TimerDialog
@@ -174,7 +190,7 @@ export function TaskBoard({
         onChoose={(minutes) => {
           dialogRef.current?.close();
           // Changing the display of a paused timer must not start it.
-          if (choosing) runTimer(choosing.id, sessions.some((session) => session.taskId === choosing.id) ? "set" : "start", minutes);
+          if (choosing) runTimer(choosing, sessions.some((session) => session.taskId === choosing.id) ? "set" : "start", minutes);
         }}
       />
     </div>

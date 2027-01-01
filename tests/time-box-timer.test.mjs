@@ -267,6 +267,27 @@ test("task timers require the owner and a task for today, but an old one can be 
   assert.equal((await f.taskTimer(task, "pause")).ok, true);
 });
 
+test("starting and pausing show at once, before the server answers", () => {
+  const load = typescriptLoader();
+  const { applyTaskTimer, focusedMilliseconds } = load("lib/task-timer.ts");
+  const { timeBoardTask } = load("lib/board-state.ts");
+  const change = (operation, taskId, time) => ({ operation, taskId, title: "T", now: at(time) });
+  const started = applyTaskTimer([], change("run", "a", "09:00"));
+  assert.equal(focusedMilliseconds(started, at("09:10").getTime()), 600_000);
+  assert.equal(applyTaskTimer(started, change("run", "b", "09:10")), started, "one timer at a time");
+  assert.equal(applyTaskTimer(started, change("pause", "b", "09:10")), started);
+  const paused = applyTaskTimer(started, change("pause", "a", "09:10"));
+  assert.equal(focusedMilliseconds(paused, at("10:00").getTime()), 600_000);
+  assert.ok(started[0].runningSince, "the rollback source is untouched");
+
+  const task = { id: "a", status: "TODO", priority: "HIGH", position: 1, createdAt: at("08:00"), timerTargetMs: null };
+  const board = { TODO: [task], IN_PROGRESS: [{ ...task, id: "b", position: 2 }], COMPLETED: [] };
+  const timed = timeBoardTask(board, { id: "a", timerTargetMs: 60_000 });
+  assert.deepEqual([timed.TODO.length, timed.IN_PROGRESS.map((item) => item.id), timed.IN_PROGRESS[0].timerTargetMs], [0, ["a", "b"], 60_000]);
+  assert.equal(timeBoardTask(timed, { id: "a" }).IN_PROGRESS[0].timerTargetMs, 60_000, "continuing keeps the countdown");
+  assert.equal(board.TODO.length, 1);
+});
+
 test("the timer face counts up, down, and into overtime", () => {
   const { timerFace } = typescriptLoader()("lib/task-timer.ts");
   assert.deepEqual(timerFace(61_000, null), { mode: "up", label: "00:01:01" });
