@@ -10,7 +10,6 @@ import { ScheduleWeek, type ScheduleCalendarItem } from "./schedule-week";
 import { ScheduleTabs } from "./schedule-tabs";
 import { BoardDayRefresh } from "@/components/board/board-day-refresh";
 import { boardDayStart } from "@/lib/board-day";
-import { expireTasks } from "@/lib/task-expiry";
 
 export const metadata: Metadata = { title: "Schedule" };
 
@@ -19,7 +18,6 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   if (!session) redirect("/sign-in");
   if (session.user.role === "admin") redirect("/admin/overview");
   const now = new Date();
-  await expireTasks(now, session.user.id);
 
   const requested = (await searchParams).date;
   const parsedDate = scheduleDateSchema.safeParse(Array.isArray(requested) ? requested[0] : requested);

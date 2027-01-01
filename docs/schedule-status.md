@@ -8,7 +8,7 @@ task. Schedule details remain read-only on board cards.
 
 Delete archives the linked task and removes the schedule from Schedule and
 Kanban. It retains both records, completion
-history, and an ARCHIVED event. Past/MISSED and Completed schedules are
+history, and an ARCHIVED event. Past and Completed schedules are
 read-only in Schedule (Edit is disabled and the action rejects them) but can be
 deleted from these views. No additional database migration is needed for edit
 and delete.
@@ -20,22 +20,24 @@ and delete.
 - Start time and End time are required in Add/Edit, in Philippine time. End
   time must be later on the same day. Schedule and Kanban cards show the range.
   Existing schedules keep a null end time until the user supplies one in Edit;
-  the migration does not guess an end time. MISSED still occurs at midnight
-  after the scheduled day, rather than immediately at the end time.
-- Unfinished schedules appear on the board on every day in that range.
-- Standalone tasks appear on their due day. An omitted due date defaults to
+  the migration does not guess an end time. A schedule becomes
+  unfinished at midnight after its last day, not at the end time.
+- Open schedules and tasks appear on the board from their first day until the
+  user finishes or archives them.
+- Standalone tasks start on their due day. An omitted due date defaults to
   today. Existing undated tasks are assigned their Philippine creation day.
-- Completed cards leave the board at midnight following completion, or when
-  their scheduled date range ends. Their completion events remain available
+- Completed cards leave the board at midnight following completion. Their completion events remain available
   in the task event log, including after reopening a task.
-- At midnight after the end date, To Do and In Progress become MISSED.
-  Completed and archived tasks are unchanged. MISSED is not an accepted user
-  input. Past schedules and tasks cannot be reopened through the status action.
-- Expiry records a MOVED event at the deadline midnight, even when processing
-  occurs later. A single database statement locks, updates, and records each
-  task, making repeated/concurrent expiry requests safe.
-- Opening Schedule/Board or changing a task reconciles overdue records. Open
-  pages refresh at midnight and when resuming a sleeping tab. Rows are retained.
+- At midnight after the end date, an open task keeps its column, status, and
+  running timer. Its card says "Unfinished from <date>" and offers two choices:
+  - **Continue today** moves the due date to today (`continueTask`), logged as
+    DUE_DATE_CHANGED. The first day stays, so a schedule becomes a range.
+  - **Archive** stops its timer and takes it off the board. Its history is kept.
+- Choosing is optional: an unfinished task can still be moved, timed, edited, or
+  finished. Schedule shows it as Unfinished and read-only until it is continued.
+- MISSED is history only. Until January 2027 midnight closed open tasks with that
+  status; nothing assigns it now, and those tasks cannot be reopened.
+- Open pages refresh at midnight and when resuming a sleeping tab.
 
 ## Schedule navigation performance
 
@@ -45,9 +47,6 @@ and delete.
   server render only. Each new request still validates the session.
 - The add/edit form and its validation code load when the dialog opens.
   Selecting a day reuses the already grouped week's schedules.
-- Overdue reconciliation still finishes before reading schedules so statuses
-  and history remain consistent. Live database/network latency still affects
-  when the populated calendar arrives; the loading shell is not a timing claim.
 
 ## Database and deployment
 
@@ -69,15 +68,6 @@ The end-time migration adds nullable Schedule.endTime with a database check
 for valid, ordered times. New and edited schedules require an end time through
 the form validation; existing records remain intact.
 
-For unattended expiry on Vercel, set a random CRON_SECRET in the production
-environment. vercel.json schedules /api/cron/expire-tasks for 16:00 UTC
-(00:00 Philippine time), and the endpoint requires the matching Bearer secret.
-Vercel schedules are not guaranteed to execute at the exact minute; the page
-and action checks enforce the date boundary independently. See
-[Vercel cron management](https://vercel.com/docs/cron-jobs/manage-cron-jobs) and
-[scheduling precision](https://vercel.com/docs/cron-jobs/usage-and-pricing).
-Other hosts can call the same authenticated endpoint on that daily schedule.
-
 ## Verification
 
 The development Prisma singleton is cached with its generated constructor.
@@ -91,6 +81,6 @@ npm run build
 npx tsc --noEmit
 ```
 
-The tests exercise real migrations and expiry SQL in an in-memory PostgreSQL
+The tests exercise real migrations in an in-memory PostgreSQL
 database (PGlite), plus date validation and authenticated status actions. They
 do not connect to DATABASE_URL or modify remote data.

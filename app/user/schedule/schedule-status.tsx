@@ -9,11 +9,13 @@ const tones: Record<TaskStatus, string> = {
   MISSED: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
-export function ScheduleStatus({ status }: { status: TaskStatus }) {
+/** `unfinished` marks an open task whose dates have passed; it waits on the board. */
+export function ScheduleStatus({ status, unfinished = false }: { status: TaskStatus; unfinished?: boolean }) {
+  const label = unfinished ? "Unfinished" : TASK_STATUS_LABELS[status];
   return (
-    <span aria-label={"Status: " + TASK_STATUS_LABELS[status]} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium", tones[status])}>
+    <span aria-label={"Status: " + label} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium", unfinished ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400" : tones[status])}>
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-      {TASK_STATUS_LABELS[status]}
+      {label}
     </span>
   );
 }

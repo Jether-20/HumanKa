@@ -119,7 +119,7 @@ export type User = z.infer<typeof userSchema>;
 /* -------------------------------------------------------------------------- */
 
 export const taskStatusSchema = z.enum(TaskStatus);
-// MISSED is assigned only by the system, never accepted from a form or drag.
+// MISSED is history from when midnight closed open tasks. Nothing assigns it now.
 export const editableTaskStatusSchema = z.enum(["TODO", "IN_PROGRESS", "COMPLETED"]);
 export const taskPrioritySchema = z.enum(TaskPriority);
 export const taskIdSchema = z.uuid("Unknown task");
@@ -139,22 +139,19 @@ const optionalTrimmed = z
  * with the server's timezone. Anchoring the parsed value at UTC midnight keeps
  * "Aug 20" as Aug 20 wherever this runs.
  */
-const optionalDueDateField = optionalTrimmed
+const optionalDateField = optionalTrimmed
   .refine(
     (value) => value === null || z.iso.date().safeParse(value).success,
     "Enter a valid date"
   )
   .transform((value) =>
     value === null ? null : new Date(`${value.slice(0, 10)}T00:00:00.000Z`)
-  )
-  .refine(
-    (value) => {
-      if (value === null) return true;
-
-      return value.toISOString().slice(0, 10) >= calendarDayKey(new Date());
-    },
-    "Due date cannot be in the past"
   );
+
+const optionalDueDateField = optionalDateField.refine(
+  (value) => value === null || value.toISOString().slice(0, 10) >= calendarDayKey(new Date()),
+  "Due date cannot be in the past"
+);
 
 const optionalDueTimeField = optionalTrimmed.refine(
   (value) => value === null || /^(?:[01]\d|2[0-3]):(?:00|30)$/.test(value),
@@ -180,7 +177,8 @@ export const taskInputSchema = z.object({
 export type TaskInput = z.infer<typeof taskInputSchema>;
 
 export const createTaskSchema = taskInputSchema;
-export const updateTaskSchema = taskInputSchema.extend({ id: taskIdSchema });
+// updateTask checks the date itself: an unfinished task may keep its past one.
+export const updateTaskSchema = taskInputSchema.extend({ id: taskIdSchema, dueDate: optionalDateField });
 export const moveTaskSchema = z.object({
   id: taskIdSchema,
   status: editableTaskStatusSchema,
@@ -193,6 +191,7 @@ export const taskTimerSchema = z.object({
     .min(1, "Use at least 1 minute.").max(TIMER_MAX_MINUTES, `Use up to ${TIMER_MAX_MINUTES} minutes.`).optional(),
 });
 export const archiveTaskSchema = z.object({ id: taskIdSchema });
+export const continueTaskSchema = z.object({ id: taskIdSchema });
 
 /**
  * The payload shape for each event type. `TaskEvent.payload` is a JSON column,

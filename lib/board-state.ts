@@ -15,6 +15,17 @@ export function timeBoardTask(board: Board, { id, timerTargetMs }: { id: string;
   };
 }
 
+/** "Continue today" on an unfinished task. */
+export function continueBoardTask(board: Board, { id, dueDate }: { id: string; dueDate: Date }): Board {
+  const extend = (tasks: BoardTask[]) => tasks.map((task) => task.id === id ? { ...task, dueDate } : task);
+  return { ...board, TODO: extend(board.TODO), IN_PROGRESS: extend(board.IN_PROGRESS) };
+}
+
+export function archiveBoardTask(board: Board, id: string): Board {
+  const remove = (tasks: BoardTask[]) => tasks.filter((task) => task.id !== id);
+  return { ...board, TODO: remove(board.TODO), IN_PROGRESS: remove(board.IN_PROGRESS) };
+}
+
 const PRIORITY = { HIGH: 3, MEDIUM: 2, LOW: 1 };
 
 function sortTasks(tasks: BoardTask[]) {

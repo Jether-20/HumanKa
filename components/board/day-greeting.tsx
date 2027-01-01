@@ -7,7 +7,7 @@ import { Moon, Sun, Sunset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buildDayGreeting, manilaMinutes, type DayPeriod } from "@/lib/day-greeting";
 import type { Board } from "@/lib/tasks";
-import { formatDueTime } from "@/lib/task-format";
+import { daysUntilDue, formatDueTime } from "@/lib/task-format";
 import { cn } from "@/lib/utils";
 
 const MINUTE_MS = 60_000;
@@ -61,7 +61,8 @@ export function DayGreeting({
     id: task.id,
     title: task.title,
     status: task.status as "TODO" | "IN_PROGRESS" | "COMPLETED",
-    dueTime: task.dueTime,
+    // An earlier day's time has passed, so an unfinished task counts as anytime.
+    dueTime: task.dueDate && daysUntilDue(task.dueDate, new Date(now)) < 0 ? null : task.dueTime,
   }));
   const greeting = buildDayGreeting({ tasks, now: new Date(now), firstName, tomorrowCount });
   const { icon: PeriodIcon, chip } = PERIOD_STYLES[greeting.period];

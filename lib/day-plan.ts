@@ -2,7 +2,10 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const ACTIVE = ["TODO", "IN_PROGRESS"] as const;
 
-/** Items with no active or completed box. Run the expiry sweep first. */
+/**
+ * Items with no active or completed box. An unfinished box from an earlier day is
+ * still active: it waits on the board until the user continues or archives it.
+ */
 export function waitingItemsWhere(userId: string): Prisma.PlanItemWhereInput {
   return {
     userId,

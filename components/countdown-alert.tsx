@@ -12,7 +12,8 @@ const COUNTDOWN_KEY = "humanka:countdown";
 
 type Countdown = { at: number; title: string; target: string };
 
-export function setCountdown(countdown: Countdown) {
+export function setCountdown({ left, title, target }: { left: number; title: string; target: string }) {
+  const countdown: Countdown = { at: Date.now() + left, title, target };
   try { localStorage.setItem(COUNTDOWN_KEY, JSON.stringify(countdown)); } catch {}
 }
 

@@ -43,6 +43,11 @@ function groupBy<K>(boxes: InsightBox[], key: (box: InsightBox) => K): InsightBo
   return [...groups.values()];
 }
 
+/** Unfinished boxes stay on the board, so one may be finished on a later day than planned. */
+function isFinishedOnDay(box: InsightBox): boolean {
+  return isFinished(box) && calendarDayKey(box.task.completedAt) <= dayKey(box);
+}
+
 /** Today is left out: it can still be finished. Days without a plan never count. */
 function consistency(boxes: InsightBox[], now: Date): Insight {
   const base = { key: "box-consistency", label: "Consistency" };
@@ -54,12 +59,12 @@ function consistency(boxes: InsightBox[], now: Date): Insight {
 
   // Per item, so a box that was removed and planned again that day counts once.
   const complete = days.filter((day) =>
-    groupBy(day, (box) => box.itemId).every((attempts) => attempts.some(isFinished))).length;
+    groupBy(day, (box) => box.itemId).every((attempts) => attempts.some(isFinishedOnDay))).length;
   return {
     ...base,
     ready: true,
     value: `${complete} / ${days.length}`,
-    sentence: `You finished every planned box on ${complete} of the ${days.length} days you made a plan. Days without a plan are not counted.`,
+    sentence: `You finished every planned box the same day on ${complete} of the ${days.length} days you made a plan. Days without a plan are not counted.`,
     viz: { kind: "meter", percent: Math.round((complete / days.length) * 100) },
   };
 }

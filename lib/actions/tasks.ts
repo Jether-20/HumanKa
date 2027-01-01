@@ -7,12 +7,12 @@ import { prisma } from "@/db/prisma";
 import { TaskStatus } from "@/generated/prisma/enums";
 import { auth } from "@/lib/auth";
 import { calendarDayKey } from "@/lib/calendar";
-import { expireTasks } from "@/lib/task-expiry";
 import { startFocusSession, stopTaskTimer, taskSessionsWhere } from "@/lib/focus-session";
-import { isTaskExpired } from "@/lib/task-lifecycle";
+import { isUnfinished } from "@/lib/task-lifecycle";
 import { focusedMilliseconds } from "@/lib/task-timer";
 import {
   archiveTaskSchema,
+  continueTaskSchema,
   createTaskSchema,
   moveTaskSchema,
   taskTimerSchema,
@@ -83,7 +83,7 @@ async function nextPosition(
   return (last?.position ?? 0) + 1;
 }
 
-/** Append manual changes to history; the expiry sweep records system changes. */
+/** Append changes to history. */
 async function recordEvents(
   tx: TransactionClient,
   taskId: string,
@@ -180,20 +180,17 @@ export async function moveTask(formData: FormData): Promise<ActionResult> {
   const { id, status } = parsed.data;
 
   try {
-    // The transaction rejects expired dates itself. The revalidated board (or
-    // schedule) runs the expiry sweep, so do not sweep every task twice per move.
     const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
       const task = await tx.task.findFirst({ where: { id, userId, archivedAt: null } });
       if (!task) return MISSING;
       const now = new Date();
-      const endDate = (task.dueDate ?? task.startDate).toISOString().slice(0, 10);
-      if (isTaskExpired(endDate, calendarDayKey(now)) || task.status === TaskStatus.MISSED) {
-        return { ok: false, error: "This task's scheduled dates have ended. Its history is read-only." };
+      if (task.status === TaskStatus.MISSED) {
+        return { ok: false, error: "Missed tasks can only be viewed." };
       }
       if (task.status === status) return { ok: true };
 
-      // Compare-and-set prevents a concurrent status change or midnight sweep
-      // from being overwritten and keeps the event's previous status truthful.
+      // Compare-and-set prevents a concurrent status change from being
+      // overwritten and keeps the event's previous status truthful.
       const updated = await tx.task.updateMany({
         where: { id, userId, archivedAt: null, status: task.status, updatedAt: task.updatedAt },
         data: {
@@ -245,8 +242,8 @@ export async function runTaskTimer(formData: FormData): Promise<TaskTimerResult>
       await tx.$queryRaw`SELECT "id" FROM "user" WHERE "id" = ${userId}::uuid FOR UPDATE`;
       const now = new Date();
 
-      // Pausing ends the session. It works on any task, so a timer left on an
-      // expired or rescheduled one can still be stopped.
+      // Pausing ends the session. It works on any task, so a timer left on a
+      // rescheduled one can still be stopped.
       if (operation === "pause") {
         return (await stopTaskTimer(tx, userId, id, now))
           ? { ok: true, boxId: null }
@@ -258,12 +255,9 @@ export async function runTaskTimer(formData: FormData): Promise<TaskTimerResult>
         include: { timeBox: { select: { id: true } } },
       });
       if (!task) return { ok: false, error: "That task no longer exists." };
-      const today = calendarDayKey(now);
-      const startDate = task.startDate.toISOString().slice(0, 10);
-      const endDate = (task.dueDate ?? task.startDate).toISOString().slice(0, 10);
       const active = task.status === TaskStatus.TODO || task.status === TaskStatus.IN_PROGRESS;
-      if (!active || startDate > today || isTaskExpired(endDate, today)) {
-        return { ok: false, error: "Only today's unfinished tasks can be timed." };
+      if (!active || dueDateKey(task.startDate)! > calendarDayKey(now)) {
+        return { ok: false, error: "Only unfinished tasks on today's board can be timed." };
       }
 
       const boxId = task.timeBox?.id ?? null;
@@ -304,7 +298,6 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
   const { id, ...input } = parsed.data;
 
   try {
-    await expireTasks(new Date(), userId);
     const task = await prisma.task.findFirst({
       where: { id, userId, archivedAt: null },
       select: {
@@ -321,13 +314,18 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
     });
     if (!task) return MISSING;
     if (task.schedule) return { ok: false, error: "Schedule details are managed from Schedule." };
-    if (task.status === TaskStatus.MISSED || (task.dueDate ?? task.startDate).toISOString().slice(0, 10) < calendarDayKey(new Date())) {
-      return { ok: false, error: "Past tasks can only be viewed." };
+    if (task.status === TaskStatus.MISSED) {
+      return { ok: false, error: "Missed tasks can only be viewed." };
     }
     if (task.status === TaskStatus.COMPLETED) {
       return { ok: false, error: "Completed tasks can only be viewed." };
     }
     input.dueDate ??= task.dueDate ?? task.startDate;
+    // An unfinished task may keep its past date, but not take another one.
+    const dueKey = dueDateKey(input.dueDate)!;
+    if (dueKey < calendarDayKey(new Date()) && dueKey !== dueDateKey(task.dueDate ?? task.startDate)) {
+      return { ok: false, error: "Due date cannot be in the past" };
+    }
 
     // One event per field that actually moved, so a rename and a pushed
     // deadline stay separately countable instead of collapsing into a single
@@ -395,6 +393,47 @@ export async function updateTask(formData: FormData): Promise<ActionResult> {
   return { ok: true };
 }
 
+/** Brings an unfinished task to today by extending its due date. */
+export async function continueTask(formData: FormData): Promise<ActionResult> {
+  const userId = await currentUserId();
+  if (!userId) return EXPIRED;
+
+  const parsed = continueTaskSchema.safeParse({ id: formString(formData, "id") });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0].message };
+  }
+
+  const { id } = parsed.data;
+
+  try {
+    const result = await prisma.$transaction(async (tx): Promise<ActionResult> => {
+      const task = await tx.task.findFirst({ where: { id, userId, archivedAt: null } });
+      if (!task) return MISSING;
+      const today = calendarDayKey(new Date());
+      const from = dueDateKey(task.dueDate ?? task.startDate)!;
+      // Already continued, perhaps in another tab, or finished meanwhile.
+      if (!isUnfinished(task.status, from, today)) return { ok: true };
+
+      // The first day stays, so a linked schedule keeps the day it was planned for.
+      const updated = await tx.task.updateMany({
+        where: { id, userId, archivedAt: null, status: task.status, updatedAt: task.updatedAt },
+        data: { dueDate: new Date(`${today}T00:00:00.000Z`) },
+      });
+      if (!updated.count) return { ok: false, error: "This task changed. Refresh and try again." };
+      await recordEvents(tx, id, userId, [
+        { type: "DUE_DATE_CHANGED", payload: { from, to: today } },
+      ]);
+      return { ok: true };
+    });
+    if (!result.ok) return result;
+  } catch (error) {
+    return failed(error);
+  }
+
+  revalidateTaskViews();
+  return { ok: true };
+}
+
 export async function archiveTask(formData: FormData): Promise<ActionResult> {
   const userId = await currentUserId();
   if (!userId) return EXPIRED;
@@ -409,13 +448,14 @@ export async function archiveTask(formData: FormData): Promise<ActionResult> {
   const { id } = parsed.data;
 
   try {
-    await expireTasks(new Date(), userId);
     const task = await prisma.task.findFirst({
       where: { id, userId, archivedAt: null },
-      select: { status: true, updatedAt: true, schedule: { select: { id: true } } },
+      select: { status: true, startDate: true, dueDate: true, updatedAt: true, schedule: { select: { id: true } } },
     });
     if (!task) return MISSING;
-    if (task.schedule) return { ok: false, error: "Schedules are kept in your schedule history." };
+    // A current schedule is deleted from Schedule; an unfinished one is settled on the board.
+    const unfinished = isUnfinished(task.status, dueDateKey(task.dueDate ?? task.startDate)!, calendarDayKey(new Date()));
+    if (task.schedule && !unfinished) return { ok: false, error: "Schedules are kept in your schedule history." };
 
     const saved = await prisma.$transaction(async (tx) => {
       const updated = await tx.task.updateMany({

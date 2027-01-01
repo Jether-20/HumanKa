@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { typescriptLoader } from "./helpers/load-typescript.mjs";
 
-const { moveBoardTask } = typescriptLoader()("lib/board-state.ts");
+const { moveBoardTask, continueBoardTask, archiveBoardTask } = typescriptLoader()("lib/board-state.ts");
 const now = new Date("2026-10-02T06:00:00Z");
 const task = (id, status, priority = "HIGH", position = 1) => ({
   id, status, priority, position, createdAt: now, completedAt: null,
@@ -37,4 +37,13 @@ test("moves append within priority order and rebase safely onto server confirmat
   assert.equal(moveBoardTask(board, { ...move, id: "missing" }), board);
   const removedByRefresh = { ...board, TODO: [] };
   assert.equal(moveBoardTask(removedByRefresh, move), removedByRefresh);
+});
+
+test("continuing and archiving an unfinished task show at once", () => {
+  const board = { TODO: [task("a", "TODO")], IN_PROGRESS: [task("b", "IN_PROGRESS")], COMPLETED: [] };
+  const dueDate = new Date("2026-10-03");
+  const continued = continueBoardTask(board, { id: "b", dueDate });
+  assert.equal(continued.IN_PROGRESS[0].dueDate, dueDate);
+  assert.equal(board.IN_PROGRESS[0].dueDate, undefined);
+  assert.deepEqual([archiveBoardTask(board, "b").TODO.length, archiveBoardTask(board, "b").IN_PROGRESS.length], [1, 0]);
 });

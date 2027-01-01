@@ -49,7 +49,7 @@ function setup() {
     task: {
       findFirst: async ({ where }) => {
         const task = allTasks().find((item) => item.id === where.id && item.userId === where.userId && !item.archivedAt);
-        return task ? { ...task, timeBox: boxes.find((box) => box.task === task) ?? null, schedule: null } : null;
+        return task ? { ...task, timeBox: boxes.find((box) => box.task === task) ?? null, schedule: task.schedule ?? null } : null;
       },
       update: async ({ where, data }) => { Object.assign(allTasks().find((item) => item.id === where.id), data); },
       updateMany: async ({ where, data }) => { Object.assign(allTasks().find((item) => item.id === where.id), data); return { count: 1 }; },
@@ -63,7 +63,6 @@ function setup() {
   const load = typescriptLoader({
     "@/db/prisma": { prisma },
     "@/lib/auth": { auth },
-    "@/lib/task-expiry": { expireTasks: async () => 0 },
     "next/headers": { headers: async () => new Headers() },
     "next/cache": { revalidatePath() {} },
   });
@@ -73,12 +72,14 @@ function setup() {
     return action(data);
   };
   const plan = load("lib/actions/time-boxing.ts");
-  const { moveTask, runTaskTimer, archiveTask } = load("lib/actions/tasks.ts");
+  const { moveTask, runTaskTimer, archiveTask, continueTask, updateTask } = load("lib/actions/tasks.ts");
   const { POST } = load("app/api/goals/timer/route.ts");
   return {
     boxes, tasks, sessions, events, state, userId,
     taskTimer: (task, operation, minutes) => call(runTaskTimer, { id: task.id, operation, ...(minutes === undefined ? {} : { minutes }) }),
     move: (task, status) => call(moveTask, { id: task.id, status }),
+    continueToday: (task) => call(continueTask, { id: task.id }),
+    edit: (task, values) => call(updateTask, { id: task.id, title: "T", notes: "", dueTime: "", priority: "HIGH", ...values }),
     archive: (task) => call(archiveTask, { id: task.id }),
     timer: (box, operation) => call(plan.runBoxTimer, { id: box.id, operation }),
     verify: (values) => call(plan.verifyFocus, values),
@@ -248,7 +249,7 @@ test("board tasks share the one timer with boxes, and planned tasks use their bo
   assert.equal(f.sessions.at(-1).runningSince, null);
 });
 
-test("task timers require the owner and a task for today, but an old one can be stopped", async (t) => {
+test("task timers require the owner and a started task, and a missed one can still be stopped", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: at("09:00") });
   const f = setup();
   const [task, later] = f.tasks;
@@ -286,6 +287,68 @@ test("starting and pausing show at once, before the server answers", () => {
   assert.deepEqual([timed.TODO.length, timed.IN_PROGRESS.map((item) => item.id), timed.IN_PROGRESS[0].timerTargetMs], [0, ["a", "b"], 60_000]);
   assert.equal(timeBoardTask(timed, { id: "a" }).IN_PROGRESS[0].timerTargetMs, 60_000, "continuing keeps the countdown");
   assert.equal(board.TODO.length, 1);
+});
+
+test("working past midnight keeps the task, its status, and its running timer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("23:30") });
+  const f = setup();
+  const [task, other] = f.tasks;
+  await f.taskTimer(task, "start");
+  t.mock.timers.setTime(at("00:20", "2026-12-15").getTime());
+  assert.equal(task.status, "IN_PROGRESS");
+  assert.equal((await f.taskTimer(task, "pause")).ok, true);
+  assert.equal(f.sessions[0].elapsedMs, 50 * 60_000);
+  assert.equal((await f.taskTimer(task, "continue")).ok, true, "a late task can still be timed");
+
+  const owner = f.state.session;
+  f.state.session = { user: { id: randomUUID(), role: "user", emailVerified: true } };
+  assert.equal((await f.continueToday(task)).ok, false);
+  f.state.session = owner;
+  f.events.length = 0;
+  assert.deepEqual(await f.continueToday(task), { ok: true });
+  assert.equal(task.dueDate.toISOString().slice(0, 10), "2026-12-15");
+  assert.equal(task.startDate.toISOString().slice(0, 10), "2026-12-14", "the planned day stays");
+  assert.equal(task.status, "IN_PROGRESS");
+  assert.ok(f.sessions.at(-1).runningSince, "continuing does not stop the timer");
+  assert.deepEqual(await f.continueToday(task), { ok: true });
+  assert.deepEqual(f.events.map(({ type, payload }) => ({ type, payload })), [{ type: "DUE_DATE_CHANGED", payload: { from: "2026-12-14", to: "2026-12-15" } }], "a repeated click logs nothing");
+
+  // Editing keeps the past date, but cannot pick another one.
+  Object.assign(other, { title: "Old", notes: null, dueTime: null, priority: "HIGH" });
+  assert.equal((await f.edit(other, { dueDate: "2026-12-13" })).ok, false);
+  assert.equal((await f.edit(other, { dueDate: "2026-12-14" })).ok, true);
+  assert.equal(other.title, "T");
+  assert.deepEqual(await f.archive(task), { ok: true });
+  assert.ok(f.sessions.every((session) => session.endedAt));
+});
+
+test("a scheduled task is archived from the board only once its day has passed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: at("20:00") });
+  const f = setup();
+  const [task] = f.tasks;
+  task.schedule = { id: randomUUID() };
+  assert.equal((await f.archive(task)).ok, false);
+  t.mock.timers.setTime(at("00:10", "2026-12-15").getTime());
+  assert.equal((await f.archive(task)).ok, true);
+  assert.ok(task.archivedAt);
+});
+
+test("the board shows open tasks however late, and sessions follow the same rule", async () => {
+  const queries = [];
+  const { getBoard, getBoardSessions } = typescriptLoader({ "@/db/prisma": { prisma: {
+    task: { findMany: async ({ where }) => { queries.push(where); return [{ id: "a", status: "TODO" }, { id: "b", status: "COMPLETED" }]; } },
+    goalWorkSession: { findMany: async ({ where }) => { queries.push(where.OR[2].task); return []; } },
+  } } })("lib/tasks.ts");
+  const now = at("00:20", "2026-12-15");
+  const board = await getBoard("u", now);
+  assert.deepEqual([board.TODO.length, board.IN_PROGRESS.length, board.COMPLETED.length], [1, 0, 1]);
+  await getBoardSessions("u", now);
+  const [{ userId, ...rule }, sessionRule] = queries;
+  assert.equal(userId, "u");
+  assert.deepEqual(rule, sessionRule);
+  assert.equal("dueDate" in rule, false);
+  assert.equal(rule.startDate.lte.toISOString(), "2026-12-15T00:00:00.000Z");
+  assert.equal(rule.OR[1].completedAt.gte.getTime(), at("00:00", "2026-12-15").getTime(), "completed tasks still clear at midnight");
 });
 
 test("the timer face counts up, down, and into overtime", () => {
