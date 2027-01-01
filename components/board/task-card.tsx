@@ -72,7 +72,7 @@ function dueDateTone(task: BoardTask) {
 
 export type TaskTimerProps = {
   sessions: TaskSession[];
-  serverNow: number;
+  now: number;
   onStart: (task: BoardTask) => void;
   onPause: (task: BoardTask) => void;
 };
@@ -167,7 +167,7 @@ export function TaskCard({
         <TaskTimerRow
           task={task}
           sessions={timer.sessions.filter((session) => session.taskId === task.id)}
-          serverNow={timer.serverNow}
+          now={timer.now}
           pending={pending}
           onStart={() => timer.onStart(task)}
           onPause={() => timer.onPause(task)}

@@ -33,7 +33,7 @@ export function BoxCard({ box, sessions, serverNow, pending, run }: {
   run: Run;
 }) {
   const running = sessions.some((session) => session.runningSince);
-  const now = useServerClock(serverNow, running);
+  const { now } = useServerClock(serverNow, running);
 
   const actual = sessions.reduce((sum, session) => sum + sessionMilliseconds(session, now), 0);
   const reserved = sessions.reduce((sum, session) => sum + reservedMilliseconds(session, now), 0);

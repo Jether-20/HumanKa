@@ -5,7 +5,6 @@ import { useId, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useServerClock } from "@/components/use-server-clock";
 import { TaskStatus } from "@/generated/prisma/enums";
 import { focusTime, reservedMilliseconds, timerLabel } from "@/lib/goal-progress";
 import { focusedMilliseconds, TIMER_MAX_MINUTES, TIMER_PRESET_MINUTES, timerFace, type TaskSession } from "@/lib/task-timer";
@@ -15,24 +14,23 @@ import { cn } from "@/lib/utils";
 const EXTEND_MINUTES = 5;
 const OVER_TEXT = "text-amber-600 dark:text-amber-400";
 
-function useTaskTimer(task: BoardTask, sessions: TaskSession[], serverNow: number) {
+function taskTimer(task: BoardTask, sessions: TaskSession[], now: number) {
   const running = sessions.some((session) => session.runningSince);
-  const now = useServerClock(serverNow, running);
   const focused = focusedMilliseconds(sessions, now);
   const reserved = sessions.reduce((sum, session) => sum + reservedMilliseconds(session, now), 0);
   return { running, focused, reserved, face: timerFace(focused, task.timerTargetMs) };
 }
 
 /** The timer strip at the bottom of a task card. A finished task shows its total. */
-export function TaskTimerRow({ task, sessions, serverNow, pending, onStart, onPause }: {
+export function TaskTimerRow({ task, sessions, now, pending, onStart, onPause }: {
   task: BoardTask;
   sessions: TaskSession[];
-  serverNow: number;
+  now: number;
   pending: boolean;
   onStart: () => void;
   onPause: () => void;
 }) {
-  const { running, focused, face } = useTaskTimer(task, sessions, serverNow);
+  const { running, focused, face } = taskTimer(task, sessions, now);
   const timed = sessions.length > 0;
 
   if (task.status === TaskStatus.COMPLETED) {
@@ -64,10 +62,10 @@ export function TaskTimerRow({ task, sessions, serverNow, pending, onStart, onPa
 }
 
 /** The large timer shown above the columns once a task is being timed. */
-export function FocusCard({ task, sessions, serverNow, pending, onContinue, onPause, onFinish, onChange, onExtend }: {
+export function FocusCard({ task, sessions, now, pending, onContinue, onPause, onFinish, onChange, onExtend }: {
   task: BoardTask;
   sessions: TaskSession[];
-  serverNow: number;
+  now: number;
   pending: boolean;
   onContinue: () => void;
   onPause: () => void;
@@ -75,7 +73,7 @@ export function FocusCard({ task, sessions, serverNow, pending, onContinue, onPa
   onChange: () => void;
   onExtend: (minutes: number) => void;
 }) {
-  const { running, focused, reserved, face } = useTaskTimer(task, sessions, serverNow);
+  const { running, focused, reserved, face } = taskTimer(task, sessions, now);
   const over = face.mode === "over";
   const caption = over ? `overtime · ${timerLabel(focused)} focused`
     : face.mode === "down" ? `left · ${timerLabel(focused)} focused` : "focused";

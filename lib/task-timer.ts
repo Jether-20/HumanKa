@@ -24,3 +24,23 @@ export function timerFace(focusedMs: number, targetMs: number | null): { mode: "
   if (left > 0) return { mode: "down", label: timerLabel(Math.ceil(left / 1000) * 1000) };
   return { mode: "over", label: `+${timerLabel(-left)}` };
 }
+
+export type TimerChange = { operation: "run" | "pause"; taskId: string; title: string; now: Date };
+
+/**
+ * Optimistic projection of starting or pausing a task's timer, shown while the
+ * server saves. A change that no longer applies returns the input unchanged.
+ */
+export function applyTaskTimer(sessions: TaskSession[], { operation, taskId, title, now }: TimerChange): TaskSession[] {
+  const running = sessions.find((session) => session.runningSince);
+  if (operation === "pause") {
+    if (running?.taskId !== taskId) return sessions;
+    return sessions.map((session) => session === running
+      ? { ...session, elapsedMs: sessionMilliseconds(session, now.getTime()), runningSince: null, open: false } : session);
+  }
+  if (running) return sessions;
+  const boxId = sessions.find((session) => session.taskId === taskId)?.boxId ?? null;
+  return [...sessions, {
+    id: `optimistic-${taskId}`, taskId, boxId, title, elapsedMs: 0, pendingMs: 0, runningSince: now, lastActivityAt: now, open: true,
+  }];
+}
